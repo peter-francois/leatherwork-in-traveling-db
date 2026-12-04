@@ -31,7 +31,7 @@ Each app may expose a JSON API in its `api/` package. Reusable template partials
 - Business logic goes in services, not in views or models: `services.py`, or a `services/` package split by domain when it grows (see `cart/services/`). Generic, domain-free helpers go in `utils.py`.
 - Data migrations are written as `RunPython` operations in their own migration file (see `catalog/migrations/0008_copy_name_and_description.py`).
 - Commits follow Conventional Commits with a scope: `fix(cart): …`.
-- Branch from `develop` and open PRs against `develop` (`main` is production). `CONTRIBUTING.md` still says `dev`: the real branch is `develop`.
+- Branch from `main` and open PRs against `main`; PRs are squash-merged. Every merge to `main` deploys to production (`cd.yml`).
 
 ## Tests
 

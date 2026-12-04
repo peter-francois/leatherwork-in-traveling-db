@@ -59,12 +59,9 @@ You don't need real Cloudinary or Stripe credentials to develop most features. D
 
 ## Branching strategy
 
-We use two long-lived branches:
+We use a single long-lived branch: `main` — production, always deployable, protected. Every merge to `main` is deployed.
 
-- `main` — production, always stable, protected
-- `dev` — integration branch, all contributions target this branch
-
-Create your working branch from `dev`, using the format:
+Create your working branch from `main`, using the format:
 
 ```
 type/short-description
@@ -174,20 +171,20 @@ Tests are organized per app, with shared helpers where applicable. Please add or
 
 ## Submitting a pull request
 
-Before opening your pull request, make sure your branch is up to date with `dev`. This catches conflicts early, while they're still yours to resolve, instead of surfacing them later during review.
+Before opening your pull request, make sure your branch is up to date with `main`. This catches conflicts early, while they're still yours to resolve, instead of surfacing them later during review.
  
 ```bash
-git checkout dev
+git checkout main
 git pull
 git checkout your-branch-name
-git merge dev
+git merge main
 ```
  
 If this produces merge conflicts, resolve them locally, commit the resolution, and push before opening the PR.
 
-1. Push your branch and open a pull request against `dev`
+1. Push your branch and open a pull request against `main`
 2. Make sure CI passes (tests run automatically on every PR)
-3. Once approved, a maintainer will merge it
+3. Once approved, a maintainer will squash-merge it
 
 Direct PRs are welcome — opening an issue first is not required, but feel free to open one if you'd like to discuss an idea before investing time in it.
 
