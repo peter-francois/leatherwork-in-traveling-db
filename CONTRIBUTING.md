@@ -169,6 +169,14 @@ pytest -v
 
 Tests are organized per app, with shared helpers where applicable. Please add or update tests for any behavior change.
 
+## Dependency updates
+
+[Dependabot](https://docs.github.com/en/code-security/dependabot) opens a pull request only when a security advisory affects a dependency in `requirements/` or a GitHub Action (see `.github/dependabot.yml`). It does not propose regular version updates: those are done by hand.
+
+CI runs on these pull requests like on any other. Review them before merging: every merge to `main` deploys to production.
+
+Production installs `requirements/base.txt` only. If a security pull request changes only `requirements/lock.txt` (an indirect dependency), also pin the fixed version in `requirements/base.txt` before merging, otherwise production keeps the old version.
+
 ## Submitting a pull request
 
 Before opening your pull request, make sure your branch is up to date with `main`. This catches conflicts early, while they're still yours to resolve, instead of surfacing them later during review.
