@@ -182,6 +182,8 @@ git merge main
  
 If this produces merge conflicts, resolve them locally, commit the resolution, and push before opening the PR.
 
+Prefer rebasing? `git fetch && git rebase origin/main` works too; if the branch is already pushed, update it with `git push --force-with-lease`.
+
 1. Push your branch and open a pull request against `main`
 2. Make sure CI passes (tests run automatically on every PR)
 3. Once approved, a maintainer will squash-merge it
