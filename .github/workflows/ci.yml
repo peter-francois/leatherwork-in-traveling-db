@@ -2,11 +2,11 @@ name: CI
 
 on:
   push:
-    branches: ["develop"]
+    branches: ["main"]
     paths-ignore:
       - '**.md'
   pull_request:
-    branches: ["develop","main"]
+    branches: ["main"]
     types: [opened, synchronize]
 
 concurrency:
