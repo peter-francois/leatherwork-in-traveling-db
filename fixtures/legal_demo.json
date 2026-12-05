@@ -1,0 +1,46 @@
+[
+  {
+    "model": "legal.legaldocument",
+    "pk": 1,
+    "fields": {
+      "document_type": "terms",
+      "version": "2026-01-01",
+      "content_fr": "<h1>Conditions générales de vente</h1><p><em>Document factice pour le développement.</em></p><h2>1. Objet</h2><p>Les présentes conditions régissent les ventes de produits artisanaux en cuir et macramé réalisées sur ce site.</p><h2>2. Prix</h2><p>Les prix sont indiqués en euros, toutes taxes comprises.</p><h2>3. Livraison</h2><p>Les commandes sont expédiées sous 5 à 10 jours ouvrés.</p><h2>4. Droit de rétractation</h2><p>Vous disposez de 14 jours pour retourner un produit.</p><p>Voir aussi notre <a href=\"cookies_url\">politique cookies</a> et notre <a href=\"privacy_policy_url\">politique de confidentialité</a>.</p>",
+      "content_en": "<h1>Terms and Conditions</h1><p><em>Placeholder document for development.</em></p><h2>1. Purpose</h2><p>These terms govern sales of handmade leather and macramé products on this site.</p><h2>2. Prices</h2><p>Prices are shown in euros, all taxes included.</p><h2>3. Shipping</h2><p>Orders ship within 5 to 10 business days.</p><h2>4. Right of withdrawal</h2><p>You have 14 days to return a product.</p><p>See also our <a href=\"cookies_url\">cookies policy</a> and our <a href=\"privacy_policy_url\">privacy policy</a>.</p>",
+      "created_at": "2026-01-01T00:00:00Z"
+    }
+  },
+  {
+    "model": "legal.legaldocument",
+    "pk": 2,
+    "fields": {
+      "document_type": "cookies",
+      "version": "2026-01-01",
+      "content_fr": "<h1>Politique cookies</h1><p><em>Document factice pour le développement.</em></p><h2>Cookies utilisés</h2><ul><li><strong>Session</strong> : nécessaire au panier.</li><li><strong>Langue</strong> : mémorise votre langue préférée.</li><li><strong>CSRF</strong> : sécurité des formulaires.</li></ul><h2>Gestion</h2><p>Vous pouvez supprimer les cookies depuis les réglages de votre navigateur.</p>",
+      "content_en": "<h1>Cookies Policy</h1><p><em>Placeholder document for development.</em></p><h2>Cookies we use</h2><ul><li><strong>Session</strong>: required for the cart.</li><li><strong>Language</strong>: remembers your preferred language.</li><li><strong>CSRF</strong>: form security.</li></ul><h2>Managing cookies</h2><p>You can delete cookies from your browser settings.</p>",
+      "created_at": "2026-01-01T00:00:00Z"
+    }
+  },
+  {
+    "model": "legal.legaldocument",
+    "pk": 3,
+    "fields": {
+      "document_type": "legal_mentions",
+      "version": "2026-01-01",
+      "content_fr": "<h1>Mentions légales</h1><p><em>Document factice pour le développement.</em></p><h2>Éditeur</h2><p>Atelier Exemple, 1 rue de l'Exemple, 00000 Ville-Exemple. SIRET : 000 000 000 00000.</p><h2>Hébergeur</h2><p>Hébergeur Exemple, 2 avenue du Test, 00000 Ville-Test.</p><p>Consultez nos <a href=\"cgv_url\">conditions générales de vente</a>, notre <a href=\"cookies_url\">politique cookies</a> et notre <a href=\"privacy_policy_url\">politique de confidentialité</a>.</p>",
+      "content_en": "<h1>Legal Mentions</h1><p><em>Placeholder document for development.</em></p><h2>Publisher</h2><p>Example Workshop, 1 Example Street, 00000 Example City. Company ID: 000 000 000 00000.</p><h2>Host</h2><p>Example Host, 2 Test Avenue, 00000 Test City.</p><p>Read our <a href=\"cgv_url\">terms and conditions</a>, our <a href=\"cookies_url\">cookies policy</a> and our <a href=\"privacy_policy_url\">privacy policy</a>.</p>",
+      "created_at": "2026-01-01T00:00:00Z"
+    }
+  },
+  {
+    "model": "legal.legaldocument",
+    "pk": 4,
+    "fields": {
+      "document_type": "privacy_policy",
+      "version": "2026-01-01",
+      "content_fr": "<h1>Politique de confidentialité</h1><p><em>Document factice pour le développement.</em></p><h2>Données collectées</h2><p>Nom, adresse e-mail et adresse de livraison, uniquement pour traiter vos commandes.</p><h2>Paiement</h2><p>Les paiements sont traités par notre prestataire ; nous ne stockons aucune donnée bancaire.</p><h2>Vos droits</h2><p>Vous pouvez demander l'accès, la rectification ou la suppression de vos données à contact@example.com.</p>",
+      "content_en": "<h1>Privacy Policy</h1><p><em>Placeholder document for development.</em></p><h2>Data we collect</h2><p>Name, email address and shipping address, only to process your orders.</p><h2>Payment</h2><p>Payments are handled by our provider; we store no card data.</p><h2>Your rights</h2><p>You can request access, correction or deletion of your data at contact@example.com.</p>",
+      "created_at": "2026-01-01T00:00:00Z"
+    }
+  }
+]
