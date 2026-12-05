@@ -1,3 +1,7 @@
+import os
+
+from django.conf import settings
+from django.core.management import call_command
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from django.utils.translation import override
@@ -193,6 +197,16 @@ class CategorySlugTestCase(TestCase):
         with override("en"):
             self.assertEqual(Category.from_slug("maroquinerie"), Category.MAROQUINERIE)
             self.assertEqual(Category.from_slug("leather-goods"), Category.MAROQUINERIE)
+
+
+class DemoFixtureTestCase(TestCase):
+    def test_catalog_demo_fixture_loads(self):
+        call_command(
+            "loaddata",
+            os.path.join(settings.BASE_DIR, "fixtures", "catalog_demo.json"),
+            verbosity=0,
+        )
+        self.assertEqual(Product.objects.count(), 102)
 
 
 class CatalogViewsTestCase(TestCase):
