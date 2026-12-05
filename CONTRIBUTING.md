@@ -47,12 +47,6 @@ This is a Django e-commerce platform for handmade leather and macramé products.
    python manage.py loaddata fixtures/catalog_demo.json
    ```
 
-   The fixture must stay UTF-8 encoded (a test checks that it loads). To regenerate it, use `-o` rather than a shell redirection, and on Windows force UTF-8 with `-X utf8` (Windows PowerShell 5 redirections write UTF-16, and Python defaults to the system code page there):
-
-   ```bash
-   python -X utf8 manage.py dumpdata catalog.product --indent 2 -o fixtures/catalog_demo.json
-   ```
-
 6. Run the development server:
 
    ```bash
@@ -62,6 +56,18 @@ This is a Django e-commerce platform for handmade leather and macramé products.
 ### About Cloudinary and Stripe credentials
 
 You don't need real Cloudinary or Stripe credentials to develop most features. Demo product images are served from public Cloudinary URLs already stored in the fixture data. If you're working on a feature that requires uploading new images or testing payments, create your own free Cloudinary account and Stripe test account, and add your credentials to your local `.env`.
+
+### Updating the demo fixture
+
+Only do this when you deliberately want to change the demo data: `dumpdata` **overwrites** `fixtures/catalog_demo.json` with whatever your local database contains (an empty database gives an empty fixture). To load the demo data, use `loaddata` (step 5 above).
+
+The fixture must stay UTF-8 encoded; a test checks that it loads. Write it with `-o` rather than a shell redirection, and on Windows force UTF-8 with `-X utf8` (Windows PowerShell 5 redirections write UTF-16, and Python defaults to the system code page there):
+
+```bash
+python -X utf8 manage.py dumpdata catalog.product --indent 2 -o fixtures/catalog_demo.json
+```
+
+If you change the number of products, update the count in `DemoFixtureTestCase` (`catalog/tests.py`).
 
 ## Branching strategy
 
