@@ -48,7 +48,7 @@ python -m venv venv && source venv/bin/activate
 pip install -r requirements/dev.txt
 cp .env.example .env                       # then fill in values (the human does this)
 python manage.py migrate
-python manage.py loaddata fixtures/catalog_demo.json
+python manage.py loaddata fixtures/catalog_demo.json fixtures/legal_demo.json
 python manage.py runserver                 # dev server
 ```
 

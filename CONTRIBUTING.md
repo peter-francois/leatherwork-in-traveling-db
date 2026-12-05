@@ -44,7 +44,7 @@ This is a Django e-commerce platform for handmade leather and macramé products.
 5. Load demo catalog data (products and categories, with publicly hosted images — no Cloudinary credentials required to view them):
 
    ```bash
-   python manage.py loaddata fixtures/catalog_demo.json
+   python manage.py loaddata fixtures/catalog_demo.json fixtures/legal_demo.json
    ```
 
 6. Run the development server:
