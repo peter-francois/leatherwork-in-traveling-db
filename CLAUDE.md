@@ -10,6 +10,7 @@ Human-facing docs: `CONTRIBUTING.md` (setup, workflow, linting), `ROADMAP.md` (f
 - Never deploy, and never run anything that targets production.
 - Never read `.env`. Use `.env.example` to learn which variables exist.
 - Never put secrets in code: read them from environment variables (see `leatherwork/settings.py`).
+- This repository is public. Never commit, push or open a PR with unfixed security findings (audits, vulnerability lists, weak spots with their location): they stay in Linear or local. Before pushing any document, check it holds no such content.
 
 ## Architecture
 
