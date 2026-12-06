@@ -1,4 +1,3 @@
-import json
 import logging
 import uuid
 
@@ -113,7 +112,6 @@ def build_metadata(
         "total_articles_centimes": str(total_articles_centimes),
         "total_verified_centimes": str(total_centimes),
         "cgv_version": str(accepted_terms_version),
-        "list_products": json.dumps(_build_product_list(cart)),
     }
 
 
@@ -151,13 +149,10 @@ def extract_session_data(session, metadata) -> dict:
     )
     _format_shipping_address(shipping_address)
 
-    list_products = _parse_list_products(metadata.get("list_products"))
-
     return {
         "customer_email": session.get("customer_details", {}).get("email", "Unknown"),
         "customer_name": session.get("customer_details", {}).get("name", "Unknown"),
         "shipping_address": shipping_address,
-        "list_products": list_products,
         "cart_uuid": metadata.get("cart_uuid"),
         "total_articles_centimes": metadata.get("total_articles_centimes"),
         "cgv_version": metadata.get("cgv_version"),
@@ -165,43 +160,6 @@ def extract_session_data(session, metadata) -> dict:
         "is_home_delivery": metadata.get("is_home_delivery"),
         "total_verified_centimes": metadata.get("total_verified_centimes"),
     }
-
-
-def _build_product_list(cart):
-    """Build product list for Stripe metadata"""
-    products = []
-    for item in cart.cartitem_set.all():
-        image_url = next(
-            (
-                getattr(item.product, f"image{i}").url
-                for i in range(1, 5)
-                if getattr(item.product, f"image{i}")
-            ),
-            "default-image-url",
-        )
-        products.append(
-            {
-                "name": item.product.name,
-                "image_url": image_url,
-            }
-        )
-    return products
-
-
-def _parse_list_products(list_products: str | list) -> list | None:
-    """Parse and validate list_products from string or list"""
-    if isinstance(list_products, str):
-        try:
-            list_products = json.loads(list_products)
-        except json.JSONDecodeError as e:
-            logger.error(f"Failed to deserialize list_products: {e}")
-            return None
-
-    if not isinstance(list_products, list):
-        logger.error("list_products is not a list")
-        return None
-
-    return list_products
 
 
 def _format_shipping_address(shipping_address: dict) -> dict:

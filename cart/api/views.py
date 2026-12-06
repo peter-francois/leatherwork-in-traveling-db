@@ -18,6 +18,7 @@ from cart.services import (
 )
 from cart.services.cart_services import (
     add_product_to_cart,
+    build_product_list,
     empty_cart_and_release_products,
     get_or_create_active_cart,
     remove_product_from_cart,
@@ -297,12 +298,9 @@ def stripe_webhook(request):
             process_successful_payment(cart)
 
         data = extract_session_data(session, metadata)
-
-        if data["list_products"] is None:
-            logger.error("Invalid list_products")
-            return JsonResponse({"status": "error - invalid products"}, status=400)
-
-        send_email_to_owner(order_id=cart.id, **data)
+        send_email_to_owner(
+            order_id=cart.id, list_products=build_product_list(cart), **data
+        )
         logger.info(f"Payment processed {cart_uuid}")
         return JsonResponse({"status": "success"}, status=200)
 

@@ -34,6 +34,20 @@ def process_successful_payment(cart) -> None:
             item.product.save()
 
 
+def build_product_list(cart) -> list[dict]:
+    """List the cart's products (name and first image) for the owner email"""
+    products = []
+    for item in cart.cartitem_set.select_related("product"):
+        image_urls = item.product.image_urls
+        products.append(
+            {
+                "name": item.product.name,
+                "image_url": image_urls[0] if image_urls else "default-image-url",
+            }
+        )
+    return products
+
+
 def get_or_create_active_cart(request) -> Cart:
     if not request.session.session_key:
         request.session.create()

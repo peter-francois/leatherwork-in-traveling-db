@@ -126,21 +126,6 @@ To help the client fill in `name_en`/`description_en`, we plan to integrate an L
 
 ---
 
-## Known bugs
-
-### Stripe metadata size limit with large carts
-
-When a cart contains many items, checkout fails with:
-
-```
-ERROR Stripe error: Metadata values can have up to 500 characters,
-but you passed in a value that is 1660 characters.
-```
-
-Stripe metadata values are capped at 500 characters. We're currently passing a JSON-serialized list of items (name + image URL) as a single metadata value, which overflows once the cart has enough items. Needs investigation — likely solutions include splitting the payload across multiple metadata keys, storing only product IDs and reconstructing details server-side after payment, or storing the cart snapshot elsewhere (DB) and referencing it by ID in metadata instead.
-
----
-
 ## Developer onboarding — Docker
 
 Setting up the project locally currently requires several manual steps (venv, dependencies, `.env`, migrations, fixtures). A `docker-compose` setup could collapse this into a single `docker-compose up`, with a consistent environment across all contributors regardless of their OS or local Python version.

@@ -1,5 +1,7 @@
 from io import StringIO
+from unittest.mock import patch
 
+import cloudinary
 from django.contrib.sessions.models import Session
 from django.core.management import call_command
 from django.utils.timezone import now
@@ -23,6 +25,13 @@ def make_product(**kwargs) -> Product:
     }
     defaults.update(kwargs)
     return Product.objects.create(**defaults)
+
+
+def with_cloudinary_cloud_name(test):
+    """Decorate a test so image .url works: DJANGO_ENV=test leaves Cloudinary unconfigured."""
+    return patch.object(cloudinary.config(), "cloud_name", "test-cloud", create=True)(
+        test
+    )
 
 
 def make_session(expire_delta) -> Session:
@@ -58,11 +67,10 @@ def make_stripe_checkout_event(cart_uuid: str) -> dict:
             "object": {
                 "metadata": {
                     "cart_uuid": cart_uuid,
-                    "list_products": '[{"name": "Product", "image_url": "http://example.com"}]',
-                    "add_insurance": "False",
-                    "add_shipping": "False",
-                    "total_verified": "10500",
-                    "total_articles": "10000",
+                    "is_optional_insurance": "False",
+                    "is_home_delivery": "False",
+                    "total_verified_centimes": "10500",
+                    "total_articles_centimes": "10000",
                     "cgv_version": "2024-01-01",
                 },
                 "customer_details": {"email": "test@test.com", "name": "Test User"},

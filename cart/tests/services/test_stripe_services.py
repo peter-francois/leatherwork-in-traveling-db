@@ -1,4 +1,3 @@
-import json
 import uuid
 from unittest.mock import Mock, patch
 
@@ -12,7 +11,6 @@ from cart.services.stripe_services import (
     StripeSessionError,
     StripeSessionUrlMissingError,
     _format_shipping_address,
-    _parse_list_products,
     build_metadata,
     create_stripe_session,
     extract_session_data,
@@ -88,11 +86,8 @@ class CreateStripeSessionTest(TestCase):
 class BuildMetadataTest(TestCase):
     """Tests for build_metadata"""
 
-    @patch("cart.services.stripe_services._build_product_list")
-    def test_returns_valid_metadata(self, mock_build_product_list):
+    def test_returns_valid_metadata(self):
         """Should return formatted metadata dictionary"""
-
-        mock_build_product_list.return_value = [{"name": "Product"}]
 
         cart = Mock()
         cart.uuid = uuid.uuid4()
@@ -114,7 +109,6 @@ class BuildMetadataTest(TestCase):
         self.assertEqual(result["total_verified_centimes"], "2000")
         self.assertEqual(result["total_articles_centimes"], "1500")
         self.assertEqual(result["cgv_version"], "v1")
-        self.assertEqual(json.loads(result["list_products"]), [{"name": "Product"}])
 
 
 class GetStripeSessionTest(TestCase):
@@ -204,7 +198,6 @@ class ExtractSessionDataTest(TestCase):
         """Should return formatted session data"""
 
         metadata = {
-            "list_products": json.dumps([{"name": "Product"}]),
             "cart_uuid": "123",
             "total_articles_centimes": "1000",
             "cgv_version": "v1",
@@ -239,31 +232,6 @@ class ExtractSessionDataTest(TestCase):
             result["shipping_address"]["formatted_shipping_address"],
             "10 rue test, Batiment A",
         )
-
-
-class ParseListProductsTest(TestCase):
-    """Tests for _parse_list_products"""
-
-    def test_returns_list_when_json_string_is_valid(self):
-        """Should deserialize valid JSON string"""
-
-        result = _parse_list_products('[{"name": "Product"}]')
-
-        self.assertEqual(result, [{"name": "Product"}])
-
-    def test_returns_none_when_json_is_invalid(self):
-        """Should return None when JSON is invalid"""
-
-        result = _parse_list_products("invalid-json")
-
-        self.assertIsNone(result)
-
-    def test_returns_none_when_value_is_not_list(self):
-        """Should return None when parsed value is not a list"""
-
-        result = _parse_list_products('{"name": "Product"}')
-
-        self.assertIsNone(result)
 
 
 class FormatShippingAddressTest(TestCase):

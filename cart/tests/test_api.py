@@ -7,7 +7,11 @@ from django.test import Client, TestCase
 from django.urls import reverse
 
 from cart.models import Cart, CartItem
-from cart.tests.helpers import make_product, make_stripe_checkout_event
+from cart.tests.helpers import (
+    make_product,
+    make_stripe_checkout_event,
+    with_cloudinary_cloud_name,
+)
 from legal.choices import DocumentType
 from legal.models import LegalDocument
 from legal.tests import make_terms_document
@@ -367,6 +371,35 @@ class CheckoutTest(TestCase):
                     response, "https://stripe.com/pay", fetch_redirect_response=False
                 )
 
+    @with_cloudinary_cloud_name
+    def test_metadata_fits_stripe_limit_for_large_cart(self):
+        """Should keep every metadata value within Stripe's 500-character limit"""
+        for i in range(9):
+            product = make_product(
+                name=f"Sac bandoulière en cuir tressé fait main n°{i:02d}",
+                image1=f"products/sac_bandouliere_cuir_tresse_fait_main_{i:02d}",
+            )
+            CartItem.objects.create(cart=self.cart, product=product, quantity=1)
+
+        with patch(
+            "cart.services.stripe_services.stripe.checkout.Session.create"
+        ) as mock_create:
+            mock_create.return_value.url = "https://stripe.com/pay"
+            with patch("cart.api.views.verify_total"):
+                self.client.get(
+                    reverse("cart_api:checkout"),
+                    {
+                        "front_total": "1005.00",
+                        "insurance": "0",
+                        "shipping": "0",
+                        "acceptCGV": "1",
+                    },
+                )
+
+        metadata = mock_create.call_args.kwargs["metadata"]
+        for key, value in metadata.items():
+            self.assertLessEqual(len(value), 500, f"metadata[{key!r}] too long")
+
 
 class StripeWebhookTest(TestCase):
     """Tests for stripe_webhook API view"""
@@ -438,3 +471,20 @@ class StripeWebhookTest(TestCase):
                 )
                 self.assertEqual(response.json()["status"], "success")
                 mock_email.assert_called_once()
+
+    def test_emails_products_from_cart(self):
+        """Should list the cart's products in the owner email"""
+        product = make_product(name="Bracelet tressé")
+        CartItem.objects.create(cart=self.cart, product=product, quantity=1)
+        event = make_stripe_checkout_event(str(self.cart.uuid))
+        with patch("stripe.Webhook.construct_event", return_value=event):
+            with patch("cart.api.views.send_email_to_owner") as mock_email:
+                self.client.post(
+                    reverse("cart_api:webhook_stripe"),
+                    data=json.dumps(event),
+                    content_type="application/json",
+                )
+
+        mock_email.assert_called_once()
+        products = mock_email.call_args.kwargs["list_products"]
+        self.assertEqual([p["name"] for p in products], ["Bracelet tressé"])

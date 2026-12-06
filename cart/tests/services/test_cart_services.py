@@ -8,13 +8,19 @@ from cart.constants import CGV_EXPIRATION_DAYS
 from cart.models import Cart, CartItem
 from cart.services.cart_services import (
     add_product_to_cart,
+    build_product_list,
     empty_cart_and_release_products,
     get_or_create_active_cart,
     process_successful_payment,
     register_cgv_acceptance,
     remove_product_from_cart,
 )
-from cart.tests.helpers import make_cart, make_product, make_session
+from cart.tests.helpers import (
+    make_cart,
+    make_product,
+    make_session,
+    with_cloudinary_cloud_name,
+)
 from legal.choices import DocumentType
 from legal.models import LegalDocument
 from legal.tests import make_terms_document
@@ -283,3 +289,42 @@ class RemoveProductFromCartTest(TestCase):
         remove_product_from_cart(self.cart, self.product.id)
 
         self.assertEqual(CartItem.objects.filter(cart=other_cart).count(), 1)
+
+
+@with_cloudinary_cloud_name
+class BuildProductListTest(TestCase):
+    """Tests for build_product_list service"""
+
+    def setUp(self):
+        self.cart = Cart.objects.create(session_id="test_session")
+
+    def add_to_cart(self, **product_kwargs):
+        product = make_product(**product_kwargs)
+        CartItem.objects.create(cart=self.cart, product=product, quantity=1)
+
+    def test_returns_name_and_first_image_of_each_product(self):
+        """Should list each product with the URL of its first image"""
+        self.add_to_cart(name="Wallet", image1="products/wallet")
+        self.add_to_cart(name="Belt", image1="products/belt")
+
+        result = build_product_list(self.cart)
+
+        self.assertEqual([p["name"] for p in result], ["Wallet", "Belt"])
+        self.assertIn("products/wallet", result[0]["image_url"])
+        self.assertIn("products/belt", result[1]["image_url"])
+
+    def test_uses_later_image_when_first_ones_are_empty(self):
+        """Should fall back to image5 or image6 when image1 to image4 are empty"""
+        self.add_to_cart(name="Wallet", image6="products/wallet_back")
+
+        result = build_product_list(self.cart)
+
+        self.assertIn("products/wallet_back", result[0]["image_url"])
+
+    def test_uses_default_image_when_product_has_none(self):
+        """Should use the default image URL when the product has no image"""
+        self.add_to_cart(name="Wallet")
+
+        result = build_product_list(self.cart)
+
+        self.assertEqual(result[0]["image_url"], "default-image-url")
