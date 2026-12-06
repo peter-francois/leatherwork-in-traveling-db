@@ -8,6 +8,7 @@ from django.urls import reverse
 
 from cart.models import Cart, CartItem
 from cart.tests.helpers import (
+    make_cart_item,
     make_product,
     make_stripe_checkout_event,
     with_cloudinary_cloud_name,
@@ -379,7 +380,7 @@ class CheckoutTest(TestCase):
                 name=f"Sac bandoulière en cuir tressé fait main n°{i:02d}",
                 image1=f"products/sac_bandouliere_cuir_tresse_fait_main_{i:02d}",
             )
-            CartItem.objects.create(cart=self.cart, product=product, quantity=1)
+            make_cart_item(self.cart, product)
 
         with patch(
             "cart.services.stripe_services.stripe.checkout.Session.create"
@@ -474,8 +475,7 @@ class StripeWebhookTest(TestCase):
 
     def test_emails_products_from_cart(self):
         """Should list the cart's products in the owner email"""
-        product = make_product(name="Bracelet tressé")
-        CartItem.objects.create(cart=self.cart, product=product, quantity=1)
+        make_cart_item(self.cart, make_product(name="Bracelet tressé"))
         event = make_stripe_checkout_event(str(self.cart.uuid))
         with patch("stripe.Webhook.construct_event", return_value=event):
             with patch("cart.api.views.send_email_to_owner") as mock_email:
@@ -488,3 +488,20 @@ class StripeWebhookTest(TestCase):
         mock_email.assert_called_once()
         products = mock_email.call_args.kwargs["list_products"]
         self.assertEqual([p["name"] for p in products], ["Bracelet tressé"])
+
+    def test_leaves_cart_unpaid_when_product_list_fails(self):
+        """Should not mark the cart paid if the product list cannot be built, so Stripe's retry can succeed"""
+        event = make_stripe_checkout_event(str(self.cart.uuid))
+        with patch("stripe.Webhook.construct_event", return_value=event):
+            with patch(
+                "cart.api.views.build_product_list", side_effect=ValueError("boom")
+            ):
+                response = self.client.post(
+                    reverse("cart_api:webhook_stripe"),
+                    data=json.dumps(event),
+                    content_type="application/json",
+                )
+
+        self.assertEqual(response.status_code, 500)
+        self.cart.refresh_from_db()
+        self.assertFalse(self.cart.paid)

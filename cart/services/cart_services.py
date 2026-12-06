@@ -37,7 +37,7 @@ def process_successful_payment(cart) -> None:
 def build_product_list(cart) -> list[dict]:
     """List the cart's products (name and first image) for the owner email"""
     products = []
-    for item in cart.cartitem_set.select_related("product"):
+    for item in cart.cartitem_set.select_related("product").order_by("id"):
         image_urls = item.product.image_urls
         products.append(
             {

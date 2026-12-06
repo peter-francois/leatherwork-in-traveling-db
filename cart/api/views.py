@@ -295,12 +295,12 @@ def stripe_webhook(request):
             if cart.paid:
                 logger.info(f"Already processed {cart_uuid}")
                 return JsonResponse({"status": "already processed"}, status=200)
+            # Built before marking paid: if it fails, the rollback lets Stripe's retry succeed.
+            list_products = build_product_list(cart)
             process_successful_payment(cart)
 
         data = extract_session_data(session, metadata)
-        send_email_to_owner(
-            order_id=cart.id, list_products=build_product_list(cart), **data
-        )
+        send_email_to_owner(order_id=cart.id, list_products=list_products, **data)
         logger.info(f"Payment processed {cart_uuid}")
         return JsonResponse({"status": "success"}, status=200)
 

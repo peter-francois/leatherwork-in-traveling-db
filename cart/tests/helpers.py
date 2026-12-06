@@ -6,7 +6,7 @@ from django.contrib.sessions.models import Session
 from django.core.management import call_command
 from django.utils.timezone import now
 
-from cart.models import Cart
+from cart.models import Cart, CartItem
 from catalog.choices import Category, ProductType
 from catalog.models import Product
 
@@ -50,6 +50,11 @@ def make_cart(session, paid=False, **kwargs) -> Cart:
         paid=paid,
         **kwargs,
     )
+
+
+def make_cart_item(cart, product, quantity=1) -> CartItem:
+    """Add a product to a cart."""
+    return CartItem.objects.create(cart=cart, product=product, quantity=quantity)
 
 
 def call_management_command(command: str) -> str:

@@ -17,6 +17,7 @@ from cart.services.cart_services import (
 )
 from cart.tests.helpers import (
     make_cart,
+    make_cart_item,
     make_product,
     make_session,
     with_cloudinary_cloud_name,
@@ -296,11 +297,10 @@ class BuildProductListTest(TestCase):
     """Tests for build_product_list service"""
 
     def setUp(self):
-        self.cart = Cart.objects.create(session_id="test_session")
+        self.cart = make_cart(make_session(timedelta(days=1)))
 
     def add_to_cart(self, **product_kwargs):
-        product = make_product(**product_kwargs)
-        CartItem.objects.create(cart=self.cart, product=product, quantity=1)
+        make_cart_item(self.cart, make_product(**product_kwargs))
 
     def test_returns_name_and_first_image_of_each_product(self):
         """Should list each product with the URL of its first image"""
