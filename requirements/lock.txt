@@ -14,7 +14,7 @@ django-extensions==3.2.3
 django_csp==3.8
 djlint==1.39.2
 EditorConfig==0.17.1
-filelock==3.29.4
+filelock==4.3.0
 identify==2.6.19
 idna==3.11
 iniconfig==2.3.0
