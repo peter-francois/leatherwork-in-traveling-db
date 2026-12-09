@@ -27,7 +27,7 @@ platformdirs==4.10.0
 pluggy==1.6.0
 pre_commit==4.6.0
 Pygments==2.19.2
-pytest==9.0.2
+pytest==9.0.3
 pytest-django==4.12.0
 pytest-sugar==1.1.1
 python-discovery==1.4.2
