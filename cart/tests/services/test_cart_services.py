@@ -1,77 +1,16 @@
 from datetime import timedelta
-from unittest.mock import patch
 
 from django.test import RequestFactory, TestCase
-from django.utils import timezone
 
-from cart.constants import CGV_EXPIRATION_DAYS
 from cart.models import Cart, CartItem
 from cart.services.cart_services import (
     add_product_to_cart,
     empty_cart_and_release_products,
     get_or_create_active_cart,
     process_successful_payment,
-    register_cgv_acceptance,
     remove_product_from_cart,
 )
 from cart.tests.helpers import make_cart, make_product, make_session
-from legal.choices import DocumentType
-from legal.models import LegalDocument
-from legal.tests import make_terms_document
-
-
-class RegisterCgvAcceptanceTest(TestCase):
-    """Tests for register_cgv_acceptance service"""
-
-    def setUp(self):
-        self.cgv = make_terms_document()
-
-        self.cart = Cart.objects.create(session_id="test_session")
-
-    def test_registers_cgv_when_not_accepted(self):
-        """Should register CGV acceptance when not already accepted"""
-        self.assertIsNone(self.cart.cgv_accepted_at)
-        register_cgv_acceptance(self.cart, self.cgv)
-        self.cart.refresh_from_db()
-        self.assertEqual(self.cart.cgv_accepted, self.cgv)
-        self.assertIsNotNone(self.cart.cgv_accepted_at)
-        self.assertIsNotNone(self.cart.cgv_expires_at)
-
-    def test_does_not_override_existing_acceptance(self):
-        """Should not override existing CGV acceptance"""
-        original_time = timezone.now()
-        self.cart.cgv_accepted = self.cgv
-        self.cart.cgv_accepted_at = original_time
-        self.cart.save()
-
-        future = timezone.now() + timedelta(days=1)
-        with patch("django.utils.timezone.now", return_value=future):
-            new_doc = LegalDocument.objects.create(
-                document_type=DocumentType.TERMS,
-                version="2024-06-01",
-                content_fr="Nouveau contenu",
-                content_en="New content",
-            )
-
-        register_cgv_acceptance(self.cart, self.cgv)
-        self.cart.refresh_from_db()
-        self.assertEqual(self.cart.cgv_accepted_at, original_time)
-        self.assertNotEqual(self.cart.cgv_accepted, new_doc)
-
-    def test_expiration_is_5_years(self):
-        """Should set CGV expiration to constant CGV_EXPIRATION_DAYS"""
-        register_cgv_acceptance(self.cart, self.cgv)
-        self.cart.refresh_from_db()
-
-        self.assertIsNotNone(self.cart.cgv_accepted_at)
-        self.assertIsNotNone(self.cart.cgv_expires_at)
-        assert self.cart.cgv_accepted_at is not None  # Pylance hint
-        assert self.cart.cgv_expires_at is not None  # Pylance hint
-
-        expected = self.cart.cgv_accepted_at + timedelta(days=CGV_EXPIRATION_DAYS)
-        self.assertAlmostEqual(
-            self.cart.cgv_expires_at.timestamp(), expected.timestamp(), delta=1
-        )
 
 
 class ProcessSuccessfulPaymentTest(TestCase):

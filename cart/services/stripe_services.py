@@ -47,10 +47,8 @@ class StripeAmountError(StripeSessionError):
     pass
 
 
-def create_stripe_session(
-    cart, metadata, success_url, cancel_url, total_centimes
-) -> str:
-    item_count = cart.cartitem_set.count()
+def create_stripe_session(order, success_url, cancel_url) -> tuple[str, str]:
+    item_count = order.items.count()
 
     try:
         checkout_session = stripe.checkout.Session.create(
@@ -62,7 +60,7 @@ def create_stripe_session(
                         "product_data": {
                             "name": f"Commande de {item_count} article{'s' if item_count > 1 else ''}",
                         },
-                        "unit_amount": total_centimes,
+                        "unit_amount": order.total_centimes,
                     },
                     "quantity": 1,
                 }
@@ -70,7 +68,7 @@ def create_stripe_session(
             mode="payment",
             success_url=success_url + "?session_id={CHECKOUT_SESSION_ID}",
             cancel_url=cancel_url,
-            metadata=metadata,
+            metadata={"order_uuid": str(order.uuid)},
             shipping_address_collection={
                 "allowed_countries": list(ALLOWED_COUNTRIES),
             },
@@ -84,7 +82,7 @@ def create_stripe_session(
         if session_url is None:
             raise StripeSessionUrlMissingError("Stripe checkout session URL is missing")
 
-        return session_url
+        return session_url, checkout_session.id
 
     except stripe.StripeError as e:
         logger.error(f"Stripe error: {e}")
@@ -96,25 +94,6 @@ def create_stripe_session(
     except Exception as e:
         logger.exception(f"Unexpected error creating Stripe session: {e}")
         raise StripeSessionError("Unexpected error")
-
-
-def build_metadata(
-    cart,
-    is_optional_insurance,
-    is_home_delivery,
-    total_centimes,
-    total_articles_centimes,
-    accepted_terms_version,
-):
-    return {
-        "cart_uuid": str(cart.uuid),
-        "is_optional_insurance": str(is_optional_insurance),
-        "is_home_delivery": str(is_home_delivery),
-        "total_articles_centimes": str(total_articles_centimes),
-        "total_verified_centimes": str(total_centimes),
-        "cgv_version": str(accepted_terms_version),
-        "list_products": json.dumps(_build_product_list(cart)),
-    }
 
 
 def get_stripe_session(session_id: str):
@@ -165,27 +144,6 @@ def extract_session_data(session, metadata) -> dict:
         "is_home_delivery": metadata.get("is_home_delivery"),
         "total_verified_centimes": metadata.get("total_verified_centimes"),
     }
-
-
-def _build_product_list(cart):
-    """Build product list for Stripe metadata"""
-    products = []
-    for item in cart.cartitem_set.all():
-        image_url = next(
-            (
-                getattr(item.product, f"image{i}").url
-                for i in range(1, 5)
-                if getattr(item.product, f"image{i}")
-            ),
-            "default-image-url",
-        )
-        products.append(
-            {
-                "name": item.product.name,
-                "image_url": image_url,
-            }
-        )
-    return products
 
 
 def _parse_list_products(list_products: str | list) -> list | None:

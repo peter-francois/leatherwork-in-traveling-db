@@ -9,11 +9,9 @@ from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 
 from cart.services import (
-    build_metadata,
     create_stripe_session,
     extract_session_data,
     process_successful_payment,
-    register_cgv_acceptance,
     verify_total,
 )
 from cart.services.cart_services import (
@@ -23,6 +21,7 @@ from cart.services.cart_services import (
     remove_product_from_cart,
 )
 from cart.services.email_services import send_email_to_owner
+from cart.services.order_services import create_pending_order
 from cart.services.pricing_services import (
     AmountMismatchError,
     AmountNegatifError,
@@ -228,38 +227,30 @@ def checkout(request):
         document_type=DocumentType.TERMS
     ).latest("created_at")
 
-    accepted_terms_version = register_cgv_acceptance(cart, accepted_terms)
-
     total_articles_euros = float(Cart.get_total(cart))
     total_articles_centimes = convert_euros_to_centimes(total_articles_euros)
-    total_centimes = calculate_total_centimes(
-        total_articles_centimes, is_optional_insurance, is_home_delivery
-    )
-    front_total_centimes = convert_euros_to_centimes(front_total_euros)
-    metadata = build_metadata(
-        cart,
-        is_optional_insurance,
-        is_home_delivery,
-        total_centimes,
-        total_articles_centimes,
-        accepted_terms_version,
-    )
 
     try:
-        verify_total(total_centimes, front_total_centimes)
-        url = create_stripe_session(
-            cart, metadata, success_url, cancel_url, total_centimes
+        total_centimes = calculate_total_centimes(
+            total_articles_centimes, is_optional_insurance, is_home_delivery
         )
-
+        verify_total(total_centimes, convert_euros_to_centimes(front_total_euros))
     except AmountNegatifError:
         return JsonResponse({"error": "Montant total négatif"}, status=400)
-
     except AmountMismatchError:
         return JsonResponse({"error": "Montant incohérent"}, status=400)
 
+    order = create_pending_order(
+        cart, accepted_terms, is_optional_insurance, is_home_delivery
+    )
+    try:
+        url, stripe_session_id = create_stripe_session(order, success_url, cancel_url)
     except StripeSessionError:
+        order.delete()
         return JsonResponse({"error": "Erreur de paiement"}, status=500)
 
+    order.stripe_session_id = stripe_session_id
+    order.save(update_fields=["stripe_session_id"])
     return redirect(url)
 
 

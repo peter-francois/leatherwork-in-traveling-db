@@ -1,13 +1,19 @@
 import json
 import uuid
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import stripe
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from cart.models import Cart, CartItem
-from cart.tests.helpers import make_product, make_stripe_checkout_event
+from cart.choices import OrderStatus
+from cart.models import Cart, CartItem, Order
+from cart.tests.helpers import (
+    make_cart_item,
+    make_product,
+    make_stripe_checkout_event,
+    with_cloudinary_cloud_name,
+)
 from legal.choices import DocumentType
 from legal.models import LegalDocument
 from legal.tests import make_terms_document
@@ -350,7 +356,7 @@ class CheckoutTest(TestCase):
         """Should redirect to Stripe URL on success"""
         with patch(
             "cart.api.views.create_stripe_session",
-            return_value="https://stripe.com/pay",
+            return_value=("https://stripe.com/pay", "cs_test_1"),
         ):
             with patch("cart.api.views.verify_total"):
                 response = self.client.get(
@@ -366,6 +372,78 @@ class CheckoutTest(TestCase):
                 self.assertRedirects(
                     response, "https://stripe.com/pay", fetch_redirect_response=False
                 )
+
+    def _checkout(self, front_total="108.50"):
+        return self.client.get(
+            reverse("cart_api:checkout"),
+            {
+                "front_total": front_total,
+                "insurance": "0",
+                "shipping": "0",
+                "acceptCGV": "1",
+            },
+        )
+
+    @patch("cart.services.stripe_services.stripe.checkout.Session.create")
+    def test_creates_pending_order_with_session_id(self, mock_create):
+        """Should create a pending order linked to the Stripe session"""
+        mock_create.return_value = Mock(url="https://stripe.com/pay", id="cs_test_1")
+
+        self._checkout()
+
+        order = Order.objects.get()
+        self.assertEqual(order.status, OrderStatus.PENDING)
+        self.assertEqual(order.stripe_session_id, "cs_test_1")
+        self.assertEqual(order.items.count(), 1)
+
+    @with_cloudinary_cloud_name
+    @patch("cart.services.stripe_services.stripe.checkout.Session.create")
+    def test_metadata_fits_stripe_limit_for_large_cart(self, mock_create):
+        """Should send only the order UUID, whatever the cart size"""
+        mock_create.return_value = Mock(url="https://stripe.com/pay", id="cs_test_1")
+        for i in range(9):
+            product = make_product(
+                name=f"Sac bandoulière en cuir tressé fait main n°{i:02d}",
+                image1=f"products/sac_bandouliere_cuir_tresse_fait_main_{i:02d}",
+            )
+            make_cart_item(self.cart, product)
+
+        with patch("cart.api.views.verify_total"):
+            self._checkout()
+
+        metadata = mock_create.call_args.kwargs["metadata"]
+        self.assertEqual(metadata, {"order_uuid": str(Order.objects.get().uuid)})
+        for key, value in metadata.items():
+            self.assertLessEqual(len(value), 500, f"metadata[{key!r}] too long")
+
+    @patch("cart.services.stripe_services.stripe.checkout.Session.create")
+    def test_deletes_pending_order_when_stripe_fails(self, mock_create):
+        """Should leave no pending order when Stripe refuses the session"""
+        mock_create.side_effect = stripe.StripeError("Stripe failure")
+
+        response = self._checkout()
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_does_not_create_order_when_amount_mismatch(self):
+        """Should create no order when the totals disagree"""
+        response = self._checkout(front_total="999.00")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Order.objects.count(), 0)
+
+    @patch("cart.services.stripe_services.stripe.checkout.Session.create")
+    def test_cart_stays_editable_after_checkout(self, mock_create):
+        """Should let the customer keep editing the cart after checkout"""
+        mock_create.return_value = Mock(url="https://stripe.com/pay", id="cs_test_1")
+        self._checkout()
+
+        response = self.client.post(
+            reverse("cart_api:remove_from_cart", args=[self.product.id])
+        )
+
+        self.assertEqual(response.status_code, 200)
 
 
 class StripeWebhookTest(TestCase):

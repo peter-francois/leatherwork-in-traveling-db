@@ -3,20 +3,8 @@ from datetime import timedelta
 
 from django.utils.timezone import now
 
-from cart.constants import CART_EXPIRATION_DAYS, CGV_EXPIRATION_DAYS
+from cart.constants import CART_EXPIRATION_DAYS
 from cart.models import Cart, CartItem
-
-
-def register_cgv_acceptance(cart, accepted_terms) -> str:
-
-    if cart.cgv_accepted != accepted_terms:
-        cart.cgv_accepted = accepted_terms
-        cart.cgv_accepted_at = now()
-        cart.cgv_expires_at = cart.cgv_accepted_at + timedelta(days=CGV_EXPIRATION_DAYS)
-
-        cart.save()
-
-    return str(cart.cgv_accepted.version)
 
 
 def process_successful_payment(cart) -> None:
