@@ -1,37 +1,6 @@
 import uuid
-from datetime import timedelta
 
-from django.utils.timezone import now
-
-from cart.constants import CART_EXPIRATION_DAYS, CGV_EXPIRATION_DAYS
 from cart.models import Cart, CartItem
-
-
-def register_cgv_acceptance(cart, accepted_terms) -> str:
-
-    if cart.cgv_accepted != accepted_terms:
-        cart.cgv_accepted = accepted_terms
-        cart.cgv_accepted_at = now()
-        cart.cgv_expires_at = cart.cgv_accepted_at + timedelta(days=CGV_EXPIRATION_DAYS)
-
-        cart.save()
-
-    return str(cart.cgv_accepted.version)
-
-
-def process_successful_payment(cart) -> None:
-    """Mark cart as paid and update product availability"""
-    if not cart.paid:
-        cart.paid = True
-        cart.paid_at = now()
-        cart.cart_expires_at = cart.paid_at + timedelta(days=CART_EXPIRATION_DAYS)
-        cart.save()
-
-        for item in cart.cartitem_set.all():
-            item.product.available = False
-            item.product.pending_in_cart = False
-            item.product.on_demand = True
-            item.product.save()
 
 
 def get_or_create_active_cart(request) -> Cart:
@@ -42,11 +11,6 @@ def get_or_create_active_cart(request) -> Cart:
     cart, created = Cart.objects.get_or_create(
         session_id=session_id, defaults={"uuid": uuid.uuid4()}
     )
-
-    if cart.paid:
-        request.session.create()
-        session_id = request.session.session_key
-        cart = Cart.objects.create(session_id=session_id, uuid=uuid.uuid4())
 
     return cart
 

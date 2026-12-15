@@ -9,7 +9,7 @@ from core.services import get_session_expiration
 from legal.choices import DocumentType
 from legal.models import LegalDocument
 
-from .models import Cart, CartItem
+from .models import Cart, CartItem, Order
 
 logger = logging.getLogger(__name__)
 
@@ -19,11 +19,7 @@ def cart(request):
     latest_cgv = LegalDocument.objects.filter(document_type=DocumentType.TERMS).latest(
         "created_at"
     )
-    cart = (
-        Cart.objects.filter(session_id=session_key, paid=False).first()
-        if session_key
-        else None
-    )
+    cart = Cart.objects.filter(session_id=session_key).first() if session_key else None
     items = CartItem.objects.filter(cart=cart).select_related("product") if cart else []
     total = sum(
         (item.product.price - item.product.discount) * item.quantity for item in items
@@ -57,8 +53,8 @@ def success_view(request):
         return redirect("/")
 
     try:
-        session, cart_uuid = get_stripe_session(session_id)
-        cart = get_object_or_404(Cart, uuid=cart_uuid)
+        session, order_uuid = get_stripe_session(session_id)
+        order = get_object_or_404(Order, uuid=order_uuid)
         total_verified_euros = convert_centimes_to_euros(session.amount_total)
 
         context = {
@@ -68,9 +64,9 @@ def success_view(request):
                     "url": None,
                 }
             ],
-            "order_id": cart.id,
+            "order_id": order.id,
             "total_amount": total_verified_euros,
-            "payment_date": cart.paid_at if cart.paid_at else "Non disponible",
+            "payment_date": order.paid_at or "Non disponible",
         }
 
         return render(
@@ -99,7 +95,7 @@ def cancel_view(request):
 def cart_count(request):
     session_key = request.session.session_key
     count = (
-        CartItem.objects.filter(cart__session_id=session_key, cart__paid=False).count()
+        CartItem.objects.filter(cart__session_id=session_key).count()
         if session_key
         else 0
     )

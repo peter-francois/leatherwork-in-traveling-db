@@ -1,4 +1,3 @@
-import json
 import logging
 import uuid
 
@@ -47,10 +46,8 @@ class StripeAmountError(StripeSessionError):
     pass
 
 
-def create_stripe_session(
-    cart, metadata, success_url, cancel_url, total_centimes
-) -> str:
-    item_count = cart.cartitem_set.count()
+def create_stripe_session(order, success_url, cancel_url) -> tuple[str, str]:
+    item_count = order.items.count()
 
     try:
         checkout_session = stripe.checkout.Session.create(
@@ -62,7 +59,7 @@ def create_stripe_session(
                         "product_data": {
                             "name": f"Commande de {item_count} article{'s' if item_count > 1 else ''}",
                         },
-                        "unit_amount": total_centimes,
+                        "unit_amount": order.total_centimes,
                     },
                     "quantity": 1,
                 }
@@ -70,7 +67,7 @@ def create_stripe_session(
             mode="payment",
             success_url=success_url + "?session_id={CHECKOUT_SESSION_ID}",
             cancel_url=cancel_url,
-            metadata=metadata,
+            metadata={"order_uuid": str(order.uuid)},
             shipping_address_collection={
                 "allowed_countries": list(ALLOWED_COUNTRIES),
             },
@@ -84,7 +81,7 @@ def create_stripe_session(
         if session_url is None:
             raise StripeSessionUrlMissingError("Stripe checkout session URL is missing")
 
-        return session_url
+        return session_url, checkout_session.id
 
     except stripe.StripeError as e:
         logger.error(f"Stripe error: {e}")
@@ -98,25 +95,6 @@ def create_stripe_session(
         raise StripeSessionError("Unexpected error")
 
 
-def build_metadata(
-    cart,
-    is_optional_insurance,
-    is_home_delivery,
-    total_centimes,
-    total_articles_centimes,
-    accepted_terms_version,
-):
-    return {
-        "cart_uuid": str(cart.uuid),
-        "is_optional_insurance": str(is_optional_insurance),
-        "is_home_delivery": str(is_home_delivery),
-        "total_articles_centimes": str(total_articles_centimes),
-        "total_verified_centimes": str(total_centimes),
-        "cgv_version": str(accepted_terms_version),
-        "list_products": json.dumps(_build_product_list(cart)),
-    }
-
-
 def get_stripe_session(session_id: str):
     try:
         session = stripe.checkout.Session.retrieve(session_id)
@@ -128,22 +106,22 @@ def get_stripe_session(session_id: str):
         raise StripePaymentNotCompletedError("Payment not completed")
 
     metadata = getattr(session, "metadata", {})
-    if not isinstance(metadata, dict) or "cart_uuid" not in metadata:
-        raise StripeMetadataError("Invalid metadata or missing cart_uuid")
+    if not isinstance(metadata, dict) or "order_uuid" not in metadata:
+        raise StripeMetadataError("Invalid metadata or missing order_uuid")
 
     try:
-        cart_uuid = uuid.UUID(metadata["cart_uuid"])
+        order_uuid = uuid.UUID(metadata["order_uuid"])
     except ValueError:
-        raise StripeMetadataError("Invalid cart UUID")
+        raise StripeMetadataError("Invalid order UUID")
 
     if session.amount_total is None:
         raise StripeAmountError("Total verified is missing")
 
-    return session, cart_uuid
+    return session, order_uuid
 
 
-def extract_session_data(session, metadata) -> dict:
-    """Extract and prepare data from Stripe session"""
+def extract_customer_data(session) -> dict:
+    """Read the customer details Stripe collected, for the owner email"""
     shipping_address = (
         session.get("collected_information", {})
         .get("shipping_details", {})
@@ -151,57 +129,11 @@ def extract_session_data(session, metadata) -> dict:
     )
     _format_shipping_address(shipping_address)
 
-    list_products = _parse_list_products(metadata.get("list_products"))
-
     return {
         "customer_email": session.get("customer_details", {}).get("email", "Unknown"),
         "customer_name": session.get("customer_details", {}).get("name", "Unknown"),
         "shipping_address": shipping_address,
-        "list_products": list_products,
-        "cart_uuid": metadata.get("cart_uuid"),
-        "total_articles_centimes": metadata.get("total_articles_centimes"),
-        "cgv_version": metadata.get("cgv_version"),
-        "is_optional_insurance": metadata.get("is_optional_insurance"),
-        "is_home_delivery": metadata.get("is_home_delivery"),
-        "total_verified_centimes": metadata.get("total_verified_centimes"),
     }
-
-
-def _build_product_list(cart):
-    """Build product list for Stripe metadata"""
-    products = []
-    for item in cart.cartitem_set.all():
-        image_url = next(
-            (
-                getattr(item.product, f"image{i}").url
-                for i in range(1, 5)
-                if getattr(item.product, f"image{i}")
-            ),
-            "default-image-url",
-        )
-        products.append(
-            {
-                "name": item.product.name,
-                "image_url": image_url,
-            }
-        )
-    return products
-
-
-def _parse_list_products(list_products: str | list) -> list | None:
-    """Parse and validate list_products from string or list"""
-    if isinstance(list_products, str):
-        try:
-            list_products = json.loads(list_products)
-        except json.JSONDecodeError as e:
-            logger.error(f"Failed to deserialize list_products: {e}")
-            return None
-
-    if not isinstance(list_products, list):
-        logger.error("list_products is not a list")
-        return None
-
-    return list_products
 
 
 def _format_shipping_address(shipping_address: dict) -> dict:

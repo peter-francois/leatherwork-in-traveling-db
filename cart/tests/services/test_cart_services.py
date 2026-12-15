@@ -1,111 +1,15 @@
 from datetime import timedelta
-from unittest.mock import patch
 
 from django.test import RequestFactory, TestCase
-from django.utils import timezone
 
-from cart.constants import CGV_EXPIRATION_DAYS
 from cart.models import Cart, CartItem
 from cart.services.cart_services import (
     add_product_to_cart,
     empty_cart_and_release_products,
     get_or_create_active_cart,
-    process_successful_payment,
-    register_cgv_acceptance,
     remove_product_from_cart,
 )
 from cart.tests.helpers import make_cart, make_product, make_session
-from legal.choices import DocumentType
-from legal.models import LegalDocument
-from legal.tests import make_terms_document
-
-
-class RegisterCgvAcceptanceTest(TestCase):
-    """Tests for register_cgv_acceptance service"""
-
-    def setUp(self):
-        self.cgv = make_terms_document()
-
-        self.cart = Cart.objects.create(session_id="test_session")
-
-    def test_registers_cgv_when_not_accepted(self):
-        """Should register CGV acceptance when not already accepted"""
-        self.assertIsNone(self.cart.cgv_accepted_at)
-        register_cgv_acceptance(self.cart, self.cgv)
-        self.cart.refresh_from_db()
-        self.assertEqual(self.cart.cgv_accepted, self.cgv)
-        self.assertIsNotNone(self.cart.cgv_accepted_at)
-        self.assertIsNotNone(self.cart.cgv_expires_at)
-
-    def test_does_not_override_existing_acceptance(self):
-        """Should not override existing CGV acceptance"""
-        original_time = timezone.now()
-        self.cart.cgv_accepted = self.cgv
-        self.cart.cgv_accepted_at = original_time
-        self.cart.save()
-
-        future = timezone.now() + timedelta(days=1)
-        with patch("django.utils.timezone.now", return_value=future):
-            new_doc = LegalDocument.objects.create(
-                document_type=DocumentType.TERMS,
-                version="2024-06-01",
-                content_fr="Nouveau contenu",
-                content_en="New content",
-            )
-
-        register_cgv_acceptance(self.cart, self.cgv)
-        self.cart.refresh_from_db()
-        self.assertEqual(self.cart.cgv_accepted_at, original_time)
-        self.assertNotEqual(self.cart.cgv_accepted, new_doc)
-
-    def test_expiration_is_5_years(self):
-        """Should set CGV expiration to constant CGV_EXPIRATION_DAYS"""
-        register_cgv_acceptance(self.cart, self.cgv)
-        self.cart.refresh_from_db()
-
-        self.assertIsNotNone(self.cart.cgv_accepted_at)
-        self.assertIsNotNone(self.cart.cgv_expires_at)
-        assert self.cart.cgv_accepted_at is not None  # Pylance hint
-        assert self.cart.cgv_expires_at is not None  # Pylance hint
-
-        expected = self.cart.cgv_accepted_at + timedelta(days=CGV_EXPIRATION_DAYS)
-        self.assertAlmostEqual(
-            self.cart.cgv_expires_at.timestamp(), expected.timestamp(), delta=1
-        )
-
-
-class ProcessSuccessfulPaymentTest(TestCase):
-    """Tests for process_successful_payment service"""
-
-    def setUp(self):
-        self.session = make_session(expire_delta=timedelta(hours=24))
-        self.product = make_product(available=True, pending_in_cart=True)
-        self.cart = make_cart(self.session)
-        CartItem.objects.create(cart=self.cart, product=self.product, quantity=1)
-
-    def test_marks_cart_as_paid(self):
-        """Should mark cart as paid"""
-        process_successful_payment(self.cart)
-        self.cart.refresh_from_db()
-        self.assertTrue(self.cart.paid)
-        self.assertIsNotNone(self.cart.paid_at)
-
-    def test_marks_products_unavailable(self):
-        """Should mark products as unavailable after payment"""
-        process_successful_payment(self.cart)
-        self.product.refresh_from_db()
-        self.assertFalse(self.product.available)
-        self.assertFalse(self.product.pending_in_cart)
-        self.assertTrue(self.product.on_demand)
-
-    def test_does_not_process_already_paid_cart(self):
-        """Should not process an already paid cart"""
-        self.cart.paid = True
-        self.cart.save()
-        original_paid_at = self.cart.paid_at
-        process_successful_payment(self.cart)
-        self.cart.refresh_from_db()
-        self.assertEqual(self.cart.paid_at, original_paid_at)
 
 
 class GetOrCreateActiveCartTest(TestCase):
@@ -121,10 +25,10 @@ class GetOrCreateActiveCartTest(TestCase):
         self.assertEqual(Cart.objects.count(), 0)
         cart = get_or_create_active_cart(request)
         self.assertEqual(Cart.objects.count(), 1)
-        self.assertFalse(cart.paid)
+        self.assertEqual(cart.session_id, request.session.session_key)
 
     def test_returns_existing_cart(self):
-        """Should return existing unpaid cart"""
+        """Should return the existing cart"""
         session = self.client.session
         session.save()
         existing_cart = Cart.objects.create(session_id=session.session_key)
@@ -133,17 +37,6 @@ class GetOrCreateActiveCartTest(TestCase):
         request.session = session
         cart = get_or_create_active_cart(request)
         self.assertEqual(cart.id, existing_cart.id)
-
-    def test_creates_new_cart_when_existing_is_paid(self):
-        """Should create a new cart when existing cart is paid"""
-        session = self.client.session
-        session.save()
-        Cart.objects.create(session_id=session.session_key, paid=True)
-
-        request = self.factory.get("/")
-        request.session = session
-        cart = get_or_create_active_cart(request)
-        self.assertFalse(cart.paid)
 
 
 class AddProductToCartTest(TestCase):

@@ -1,4 +1,5 @@
 import logging
+import uuid
 
 import stripe
 from django.conf import settings
@@ -9,11 +10,8 @@ from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 
 from cart.services import (
-    build_metadata,
     create_stripe_session,
-    extract_session_data,
-    process_successful_payment,
-    register_cgv_acceptance,
+    extract_customer_data,
     verify_total,
 )
 from cart.services.cart_services import (
@@ -22,11 +20,15 @@ from cart.services.cart_services import (
     get_or_create_active_cart,
     remove_product_from_cart,
 )
-from cart.services.email_services import send_email_to_owner
+from cart.services.order_services import (
+    create_pending_order,
+    mark_order_expired,
+    mark_order_paid,
+    notify_owner,
+)
 from cart.services.pricing_services import (
     AmountMismatchError,
     AmountNegatifError,
-    calculate_total_centimes,
     convert_euros_to_centimes,
 )
 from cart.services.stripe_services import StripeSessionError
@@ -35,7 +37,8 @@ from core.services import get_session_expiration
 from legal.choices import DocumentType
 from legal.models import LegalDocument
 
-from ..models import Cart, CartItem
+from ..choices import OrderStatus
+from ..models import Cart, CartItem, Order
 
 logger = logging.getLogger(__name__)
 endpoint_secret = settings.STRIPE_WEBHOOK_SECRET
@@ -105,7 +108,7 @@ def empty_cart(request):
             },
         )
 
-    cart = Cart.objects.filter(session_id=session_id, paid=False).first()
+    cart = Cart.objects.filter(session_id=session_id).first()
     if not cart:
         return render(
             request,
@@ -159,7 +162,7 @@ def remove_from_cart(request, product_id):
             },
         )
 
-    cart = Cart.objects.filter(session_id=session_id, paid=False).first()
+    cart = Cart.objects.filter(session_id=session_id).first()
     if not cart:
         return render(
             request,
@@ -214,7 +217,7 @@ def checkout(request):
     success_url = request.build_absolute_uri(reverse("cart:success"))
     cancel_url = request.build_absolute_uri(reverse("cart:cancel"))
 
-    cart = Cart.objects.filter(session_id=session_id, paid=False).first()
+    cart = Cart.objects.filter(session_id=session_id).first()
     if not cart:
         return JsonResponse({"error": "Panier invalide ou expiré."}, status=400)
 
@@ -228,38 +231,27 @@ def checkout(request):
         document_type=DocumentType.TERMS
     ).latest("created_at")
 
-    accepted_terms_version = register_cgv_acceptance(cart, accepted_terms)
-
-    total_articles_euros = float(Cart.get_total(cart))
-    total_articles_centimes = convert_euros_to_centimes(total_articles_euros)
-    total_centimes = calculate_total_centimes(
-        total_articles_centimes, is_optional_insurance, is_home_delivery
-    )
-    front_total_centimes = convert_euros_to_centimes(front_total_euros)
-    metadata = build_metadata(
-        cart,
-        is_optional_insurance,
-        is_home_delivery,
-        total_centimes,
-        total_articles_centimes,
-        accepted_terms_version,
-    )
-
     try:
-        verify_total(total_centimes, front_total_centimes)
-        url = create_stripe_session(
-            cart, metadata, success_url, cancel_url, total_centimes
+        order = create_pending_order(
+            cart, accepted_terms, is_optional_insurance, is_home_delivery
         )
-
     except AmountNegatifError:
         return JsonResponse({"error": "Montant total négatif"}, status=400)
 
+    try:
+        verify_total(order.total_centimes, convert_euros_to_centimes(front_total_euros))
     except AmountMismatchError:
+        order.delete()
         return JsonResponse({"error": "Montant incohérent"}, status=400)
 
+    try:
+        url, stripe_session_id = create_stripe_session(order, success_url, cancel_url)
     except StripeSessionError:
+        order.delete()
         return JsonResponse({"error": "Erreur de paiement"}, status=500)
 
+    order.stripe_session_id = stripe_session_id
+    order.save(update_fields=["stripe_session_id"])
     return redirect(url)
 
 
@@ -274,42 +266,61 @@ def stripe_webhook(request):
     except stripe.SignatureVerificationError:
         return HttpResponse("Invalid signature", status=400)
 
-    # if payment is not completed
-    if event["type"] != "checkout.session.completed":
-        return JsonResponse({"status": "ignored"})
-
     session = event["data"]["object"]
+    if event["type"] == "checkout.session.completed":
+        return _handle_completed_session(session)
+    if event["type"] == "checkout.session.expired":
+        return _handle_expired_session(session)
+    return JsonResponse({"status": "ignored"})
+
+
+def _parse_order_uuid(session) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(session.get("metadata", {}).get("order_uuid", ""))
+    except ValueError:
+        return None
+
+
+def _handle_completed_session(session):
     if session.get("payment_link"):
         logger.warning("Payment via Payment Link ignored")
         return JsonResponse({"status": "ignored - payment link"}, status=200)
-    metadata = session.get("metadata", {})
-    cart_uuid = metadata.get("cart_uuid")
 
-    if not cart_uuid:
-        logger.error("Cart UUID manquant.")
-        return JsonResponse({"status": "error - missing cart UUID"}, status=400)
+    order_uuid = _parse_order_uuid(session)
+    if order_uuid is None:
+        logger.error(
+            f"Missing or invalid order UUID in Stripe session {session.get('id')}"
+        )
+        return JsonResponse({"status": "error - missing order UUID"}, status=400)
+
     try:
         with transaction.atomic():
-            cart = Cart.objects.select_for_update().get(uuid=cart_uuid)
-            if cart.paid:
-                logger.info(f"Already processed {cart_uuid}")
+            order = Order.objects.select_for_update().get(uuid=order_uuid)
+            if order.status == OrderStatus.PAID:
+                logger.info(f"Already processed {order_uuid}")
                 return JsonResponse({"status": "already processed"}, status=200)
-            process_successful_payment(cart)
+            if order.status == OrderStatus.EXPIRED:
+                logger.warning(f"Completed session for expired order {order_uuid}")
+                return JsonResponse({"status": "ignored - order expired"}, status=200)
+            mark_order_paid(order)
 
-        data = extract_session_data(session, metadata)
-
-        if data["list_products"] is None:
-            logger.error("Invalid list_products")
-            return JsonResponse({"status": "error - invalid products"}, status=400)
-
-        send_email_to_owner(order_id=cart.id, **data)
-        logger.info(f"Payment processed {cart_uuid}")
+        notify_owner(order, extract_customer_data(session))
+        logger.info(f"Payment processed {order_uuid}")
         return JsonResponse({"status": "success"}, status=200)
 
-    except Cart.DoesNotExist:
-        return JsonResponse({"status": "cart not found"}, status=404)
+    except Order.DoesNotExist:
+        return JsonResponse({"status": "order not found"}, status=404)
 
     except Exception:
         logger.exception("Stripe webhook failed")
-
         return JsonResponse({"status": "error"}, status=500)
+
+
+def _handle_expired_session(session):
+    order_uuid = _parse_order_uuid(session)
+    order = Order.objects.filter(uuid=order_uuid).first() if order_uuid else None
+    if order is None:
+        return JsonResponse({"status": "ignored"})
+
+    mark_order_expired(order)
+    return JsonResponse({"status": "expired"})
