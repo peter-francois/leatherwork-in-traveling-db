@@ -1,4 +1,3 @@
-import json
 import logging
 import uuid
 
@@ -121,8 +120,8 @@ def get_stripe_session(session_id: str):
     return session, cart_uuid
 
 
-def extract_session_data(session, metadata) -> dict:
-    """Extract and prepare data from Stripe session"""
+def extract_customer_data(session) -> dict:
+    """Read the customer details Stripe collected, for the owner email"""
     shipping_address = (
         session.get("collected_information", {})
         .get("shipping_details", {})
@@ -130,36 +129,11 @@ def extract_session_data(session, metadata) -> dict:
     )
     _format_shipping_address(shipping_address)
 
-    list_products = _parse_list_products(metadata.get("list_products"))
-
     return {
         "customer_email": session.get("customer_details", {}).get("email", "Unknown"),
         "customer_name": session.get("customer_details", {}).get("name", "Unknown"),
         "shipping_address": shipping_address,
-        "list_products": list_products,
-        "cart_uuid": metadata.get("cart_uuid"),
-        "total_articles_centimes": metadata.get("total_articles_centimes"),
-        "cgv_version": metadata.get("cgv_version"),
-        "is_optional_insurance": metadata.get("is_optional_insurance"),
-        "is_home_delivery": metadata.get("is_home_delivery"),
-        "total_verified_centimes": metadata.get("total_verified_centimes"),
     }
-
-
-def _parse_list_products(list_products: str | list) -> list | None:
-    """Parse and validate list_products from string or list"""
-    if isinstance(list_products, str):
-        try:
-            list_products = json.loads(list_products)
-        except json.JSONDecodeError as e:
-            logger.error(f"Failed to deserialize list_products: {e}")
-            return None
-
-    if not isinstance(list_products, list):
-        logger.error("list_products is not a list")
-        return None
-
-    return list_products
 
 
 def _format_shipping_address(shipping_address: dict) -> dict:

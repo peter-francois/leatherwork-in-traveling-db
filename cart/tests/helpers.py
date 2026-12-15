@@ -87,21 +87,15 @@ def call_management_command(command: str) -> str:
     return out.getvalue()
 
 
-def make_stripe_checkout_event(cart_uuid: str) -> dict:
-    """Create a fake Stripe checkout.session.completed event"""
+def make_stripe_checkout_event(
+    order_uuid: str, event_type: str = "checkout.session.completed"
+) -> dict:
+    """Create a fake Stripe Checkout event carrying an order UUID"""
     return {
-        "type": "checkout.session.completed",
+        "type": event_type,
         "data": {
             "object": {
-                "metadata": {
-                    "cart_uuid": cart_uuid,
-                    "list_products": '[{"name": "Product", "image_url": "http://example.com"}]',
-                    "add_insurance": "False",
-                    "add_shipping": "False",
-                    "total_verified": "10500",
-                    "total_articles": "10000",
-                    "cgv_version": "2024-01-01",
-                },
+                "metadata": {"order_uuid": order_uuid},
                 "customer_details": {"email": "test@test.com", "name": "Test User"},
                 "collected_information": {
                     "shipping_details": {

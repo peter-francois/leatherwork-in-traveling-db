@@ -10,6 +10,8 @@ from cart.choices import OrderStatus
 from cart.models import Cart, CartItem, Order
 from cart.tests.helpers import (
     make_cart_item,
+    make_order,
+    make_order_item,
     make_product,
     make_stripe_checkout_event,
     with_cloudinary_cloud_name,
@@ -451,7 +453,8 @@ class StripeWebhookTest(TestCase):
 
     def setUp(self):
         self.client = Client()
-        self.cart = Cart.objects.create(session_id="webhook_session", uuid=uuid.uuid4())
+        self.order = make_order()
+        make_order_item(self.order, name="Sac")
 
     def test_returns_400_on_invalid_payload(self):
         """Should return 400 on invalid payload"""
@@ -490,29 +493,137 @@ class StripeWebhookTest(TestCase):
             )
             self.assertEqual(response.json()["status"], "ignored - payment link")
 
-    def test_returns_error_when_cart_uuid_missing(self):
-        """Should return error when cart UUID is missing from metadata"""
-        event = {
-            "type": "checkout.session.completed",
-            "data": {"object": {"metadata": {}}},
-        }
+    def _post(self, event):
         with patch("stripe.Webhook.construct_event", return_value=event):
-            response = self.client.post(
+            return self.client.post(
                 reverse("cart_api:webhook_stripe"),
                 data=json.dumps(event),
                 content_type="application/json",
             )
-            self.assertEqual(response.status_code, 400)
 
-    def test_processes_successful_payment(self):
-        """Should process payment and send email on success"""
-        event = make_stripe_checkout_event(str(self.cart.uuid))
-        with patch("stripe.Webhook.construct_event", return_value=event):
-            with patch("cart.api.views.send_email_to_owner") as mock_email:
-                response = self.client.post(
-                    reverse("cart_api:webhook_stripe"),
-                    data=json.dumps(event),
-                    content_type="application/json",
-                )
-                self.assertEqual(response.json()["status"], "success")
-                mock_email.assert_called_once()
+    def _pay(self, order):
+        return self._post(make_stripe_checkout_event(str(order.uuid)))
+
+    @patch("cart.services.email_services.send_mail")
+    def test_marks_order_paid_and_notifies_owner(self, mock_send):
+        """Should mark the order paid, mail the owner and record it"""
+        response = self._pay(self.order)
+
+        self.assertEqual(response.json()["status"], "success")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, OrderStatus.PAID)
+        self.assertIsNotNone(self.order.owner_notified_at)
+        mock_send.assert_called_once()
+        self.assertIn(
+            f"Numéro de commande : {self.order.id}", mock_send.call_args[0][1]
+        )
+
+    @patch("cart.services.email_services.send_mail")
+    def test_paid_order_keeps_lines_after_cart_deleted(self, mock_send):
+        """Should mail the frozen lines even when the cart is gone"""
+        session = self.client.session
+        session.save()
+        cart = Cart.objects.create(session_id=session.session_key)
+        make_cart_item(cart, make_product(name="Bracelet"))
+        cart.delete()
+
+        self._pay(self.order)
+
+        self.assertIn("Sac", mock_send.call_args[0][1])
+
+    @patch("cart.services.email_services.send_mail")
+    def test_two_paid_sessions_give_two_orders(self, mock_send):
+        """Should keep both orders when two sessions are paid"""
+        second = make_order()
+        make_order_item(second, name="Sac")
+
+        self._pay(self.order)
+        self._pay(second)
+
+        self.assertEqual(Order.objects.filter(status=OrderStatus.PAID).count(), 2)
+        self.assertEqual(mock_send.call_count, 2)
+
+    @patch("cart.services.email_services.send_mail")
+    def test_same_event_twice_sends_one_email(self, mock_send):
+        """Should process a redelivered event only once"""
+        first = self._pay(self.order)
+        second = self._pay(self.order)
+
+        self.assertEqual(first.json()["status"], "success")
+        self.assertEqual(second.json()["status"], "already processed")
+        mock_send.assert_called_once()
+
+    def test_returns_400_when_order_uuid_missing(self):
+        """Should reject a completed session without an order UUID"""
+        event = make_stripe_checkout_event("")
+        event["data"]["object"]["metadata"] = {"cart_uuid": str(uuid.uuid4())}
+
+        response = self._post(event)
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_logs_error_when_order_uuid_missing(self):
+        """Should log a session in the old format instead of dropping it silently"""
+        event = make_stripe_checkout_event("")
+        event["data"]["object"]["metadata"] = {}
+
+        with self.assertLogs("cart.api.views", "ERROR"):
+            self._post(event)
+
+    def test_returns_400_when_order_uuid_malformed(self):
+        """Should reject a malformed order UUID"""
+        response = self._post(make_stripe_checkout_event("not-a-uuid"))
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_returns_404_when_order_unknown(self):
+        """Should answer 404 for an order that does not exist"""
+        response = self._post(make_stripe_checkout_event(str(uuid.uuid4())))
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_mail_failure_keeps_order_paid_and_unnotified(self):
+        """Should keep the payment when the mail fails, and show it unnotified"""
+        with patch(
+            "cart.services.email_services.send_mail", side_effect=Exception("SMTP")
+        ):
+            response = self._pay(self.order)
+
+        self.assertEqual(response.status_code, 200)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, OrderStatus.PAID)
+        self.assertIsNone(self.order.owner_notified_at)
+
+    def test_expired_event_expires_pending_order(self):
+        """Should expire the order of an abandoned session"""
+        response = self._post(
+            make_stripe_checkout_event(
+                str(self.order.uuid), event_type="checkout.session.expired"
+            )
+        )
+
+        self.assertEqual(response.json()["status"], "expired")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, OrderStatus.EXPIRED)
+
+    def test_expired_event_without_order_uuid_is_ignored(self):
+        """Should acknowledge an expired session it does not know"""
+        event = make_stripe_checkout_event("", event_type="checkout.session.expired")
+        event["data"]["object"]["metadata"] = {}
+
+        response = self._post(event)
+
+        self.assertEqual(response.status_code, 200)
+
+    @patch("cart.services.email_services.send_mail")
+    def test_completed_on_expired_order_is_ignored(self, mock_send):
+        """Should leave an expired order alone"""
+        self.order.status = OrderStatus.EXPIRED
+        self.order.save()
+
+        response = self._pay(self.order)
+
+        self.assertEqual(response.status_code, 200)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, OrderStatus.EXPIRED)
+        mock_send.assert_not_called()

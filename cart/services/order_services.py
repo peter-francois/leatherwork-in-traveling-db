@@ -11,6 +11,7 @@ from cart.constants import (
     STANDARD_SHIPPING_COST,
 )
 from cart.models import Cart, CartItem, Order, OrderItem
+from cart.services.email_services import send_email_to_owner
 from cart.services.pricing_services import (
     calculate_insurance_cost_centimes,
     convert_euros_to_centimes,
@@ -87,3 +88,9 @@ def mark_order_expired(order) -> None:
     if order.status == OrderStatus.PENDING:
         order.status = OrderStatus.EXPIRED
         order.save(update_fields=["status"])
+
+
+def notify_owner(order, customer: dict) -> None:
+    if send_email_to_owner(order, customer):
+        order.owner_notified_at = now()
+        order.save(update_fields=["owner_notified_at"])

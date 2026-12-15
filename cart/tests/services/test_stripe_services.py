@@ -1,4 +1,3 @@
-import json
 import uuid
 from unittest.mock import Mock, patch
 
@@ -12,9 +11,8 @@ from cart.services.stripe_services import (
     StripeSessionError,
     StripeSessionUrlMissingError,
     _format_shipping_address,
-    _parse_list_products,
     create_stripe_session,
-    extract_session_data,
+    extract_customer_data,
     get_stripe_session,
 )
 from cart.tests.helpers import make_order, make_order_item
@@ -162,73 +160,28 @@ class GetStripeSessionTest(TestCase):
             get_stripe_session("session_id")
 
 
-class ExtractSessionDataTest(TestCase):
-    """Tests for extract_session_data"""
+class ExtractCustomerDataTest(TestCase):
+    """Tests for extract_customer_data"""
 
-    def test_extracts_session_data_correctly(self):
-        """Should return formatted session data"""
-
-        metadata = {
-            "list_products": json.dumps([{"name": "Product"}]),
-            "cart_uuid": "123",
-            "total_articles_centimes": "1000",
-            "cgv_version": "v1",
-            "is_optional_insurance": "True",
-            "is_home_delivery": "False",
-            "total_verified_centimes": "1200",
-        }
-
+    def test_extracts_customer_data(self):
+        """Should return the customer email, name and formatted address"""
         session = {
-            "customer_details": {
-                "email": "test@test.com",
-                "name": "John Doe",
-            },
+            "customer_details": {"email": "test@test.com", "name": "John Doe"},
             "collected_information": {
                 "shipping_details": {
-                    "address": {
-                        "line1": "10 rue test",
-                        "line2": "Batiment A",
-                    }
+                    "address": {"line1": "10 rue test", "line2": "Batiment A"}
                 }
             },
         }
 
-        result = extract_session_data(session, metadata)
+        result = extract_customer_data(session)
 
         self.assertEqual(result["customer_email"], "test@test.com")
         self.assertEqual(result["customer_name"], "John Doe")
-        self.assertEqual(result["cart_uuid"], "123")
-        self.assertEqual(result["total_articles_centimes"], "1000")
-        self.assertEqual(result["total_verified_centimes"], "1200")
         self.assertEqual(
             result["shipping_address"]["formatted_shipping_address"],
             "10 rue test, Batiment A",
         )
-
-
-class ParseListProductsTest(TestCase):
-    """Tests for _parse_list_products"""
-
-    def test_returns_list_when_json_string_is_valid(self):
-        """Should deserialize valid JSON string"""
-
-        result = _parse_list_products('[{"name": "Product"}]')
-
-        self.assertEqual(result, [{"name": "Product"}])
-
-    def test_returns_none_when_json_is_invalid(self):
-        """Should return None when JSON is invalid"""
-
-        result = _parse_list_products("invalid-json")
-
-        self.assertIsNone(result)
-
-    def test_returns_none_when_value_is_not_list(self):
-        """Should return None when parsed value is not a list"""
-
-        result = _parse_list_products('{"name": "Product"}')
-
-        self.assertIsNone(result)
 
 
 class FormatShippingAddressTest(TestCase):

@@ -1,25 +1,6 @@
 import uuid
-from datetime import timedelta
 
-from django.utils.timezone import now
-
-from cart.constants import CART_EXPIRATION_DAYS
 from cart.models import Cart, CartItem
-
-
-def process_successful_payment(cart) -> None:
-    """Mark cart as paid and update product availability"""
-    if not cart.paid:
-        cart.paid = True
-        cart.paid_at = now()
-        cart.cart_expires_at = cart.paid_at + timedelta(days=CART_EXPIRATION_DAYS)
-        cart.save()
-
-        for item in cart.cartitem_set.all():
-            item.product.available = False
-            item.product.pending_in_cart = False
-            item.product.on_demand = True
-            item.product.save()
 
 
 def get_or_create_active_cart(request) -> Cart:

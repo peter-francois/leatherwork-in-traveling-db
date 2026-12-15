@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.test import TestCase
 
@@ -9,6 +10,7 @@ from cart.services.order_services import (
     create_pending_order,
     mark_order_expired,
     mark_order_paid,
+    notify_owner,
 )
 from cart.services.pricing_services import calculate_total_centimes
 from cart.tests.helpers import (
@@ -194,3 +196,30 @@ class MarkOrderExpiredTest(TestCase):
         paid.refresh_from_db()
         self.assertEqual(pending.status, OrderStatus.EXPIRED)
         self.assertEqual(paid.status, OrderStatus.PAID)
+
+
+class NotifyOwnerTest(TestCase):
+    """Tests for notify_owner service"""
+
+    def setUp(self):
+        self.order = make_order(status=OrderStatus.PAID)
+
+    def test_notify_owner_sets_notified_at_on_success(self):
+        """Should record when the owner was notified"""
+        with patch(
+            "cart.services.order_services.send_email_to_owner", return_value=True
+        ):
+            notify_owner(self.order, {})
+
+        self.order.refresh_from_db()
+        self.assertIsNotNone(self.order.owner_notified_at)
+
+    def test_notify_owner_leaves_notified_at_empty_on_failure(self):
+        """Should leave the order unnotified when the mail fails"""
+        with patch(
+            "cart.services.order_services.send_email_to_owner", return_value=False
+        ):
+            notify_owner(self.order, {})
+
+        self.order.refresh_from_db()
+        self.assertIsNone(self.order.owner_notified_at)

@@ -7,44 +7,9 @@ from cart.services.cart_services import (
     add_product_to_cart,
     empty_cart_and_release_products,
     get_or_create_active_cart,
-    process_successful_payment,
     remove_product_from_cart,
 )
 from cart.tests.helpers import make_cart, make_product, make_session
-
-
-class ProcessSuccessfulPaymentTest(TestCase):
-    """Tests for process_successful_payment service"""
-
-    def setUp(self):
-        self.session = make_session(expire_delta=timedelta(hours=24))
-        self.product = make_product(available=True, pending_in_cart=True)
-        self.cart = make_cart(self.session)
-        CartItem.objects.create(cart=self.cart, product=self.product, quantity=1)
-
-    def test_marks_cart_as_paid(self):
-        """Should mark cart as paid"""
-        process_successful_payment(self.cart)
-        self.cart.refresh_from_db()
-        self.assertTrue(self.cart.paid)
-        self.assertIsNotNone(self.cart.paid_at)
-
-    def test_marks_products_unavailable(self):
-        """Should mark products as unavailable after payment"""
-        process_successful_payment(self.cart)
-        self.product.refresh_from_db()
-        self.assertFalse(self.product.available)
-        self.assertFalse(self.product.pending_in_cart)
-        self.assertTrue(self.product.on_demand)
-
-    def test_does_not_process_already_paid_cart(self):
-        """Should not process an already paid cart"""
-        self.cart.paid = True
-        self.cart.save()
-        original_paid_at = self.cart.paid_at
-        process_successful_payment(self.cart)
-        self.cart.refresh_from_db()
-        self.assertEqual(self.cart.paid_at, original_paid_at)
 
 
 class GetOrCreateActiveCartTest(TestCase):
