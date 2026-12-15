@@ -2,12 +2,20 @@ from datetime import timedelta
 
 from django.test import TestCase
 
-from cart.constants import CGV_EXPIRATION_DAYS
-from cart.services.order_services import create_pending_order
+from cart.choices import OrderStatus
+from cart.constants import CGV_EXPIRATION_DAYS, ORDER_RETENTION_DAYS
+from cart.models import Cart, CartItem
+from cart.services.order_services import (
+    create_pending_order,
+    mark_order_expired,
+    mark_order_paid,
+)
 from cart.services.pricing_services import calculate_total_centimes
 from cart.tests.helpers import (
     make_cart,
     make_cart_item,
+    make_order,
+    make_order_item,
     make_product,
     make_session,
     with_cloudinary_cloud_name,
@@ -95,3 +103,94 @@ class CreatePendingOrderTest(TestCase):
         order = self._create()
 
         self.assertIn("products/sac", order.items.get().image_url)
+
+
+class MarkOrderPaidTest(TestCase):
+    """Tests for mark_order_paid service"""
+
+    def setUp(self):
+        self.cart = make_cart(make_session(timedelta(hours=1)))
+        self.product = make_product(pending_in_cart=True)
+        make_cart_item(self.cart, self.product)
+        self.order = make_order()
+        make_order_item(self.order, self.product)
+
+    def test_mark_paid_sets_status_and_dates(self):
+        """Should mark the order paid and keep it for 10 years"""
+        mark_order_paid(self.order)
+
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, OrderStatus.PAID)
+        self.assertEqual(
+            self.order.retention_expires_at - self.order.paid_at,
+            timedelta(days=ORDER_RETENTION_DAYS),
+        )
+
+    def test_mark_paid_marks_products_sold(self):
+        """Should take the ordered products off sale"""
+        mark_order_paid(self.order)
+
+        self.product.refresh_from_db()
+        self.assertFalse(self.product.available)
+        self.assertFalse(self.product.pending_in_cart)
+        self.assertTrue(self.product.on_demand)
+
+    def test_mark_paid_keeps_other_cart_items(self):
+        """Should leave items added to the cart after checkout"""
+        other = make_product()
+        make_cart_item(self.cart, other)
+
+        mark_order_paid(self.order)
+
+        self.assertEqual(
+            list(
+                CartItem.objects.filter(cart=self.cart).values_list(
+                    "product", flat=True
+                )
+            ),
+            [other.id],
+        )
+
+    def test_mark_paid_deletes_emptied_cart(self):
+        """Should delete a cart left with no item"""
+        mark_order_paid(self.order)
+
+        self.assertFalse(Cart.objects.filter(id=self.cart.id).exists())
+
+    def test_mark_paid_removes_product_from_other_carts(self):
+        """Should remove a sold product from any other cart holding it"""
+        other_cart = make_cart(make_session(timedelta(hours=1)))
+        make_cart_item(other_cart, self.product)
+        make_cart_item(other_cart, make_product())
+
+        mark_order_paid(self.order)
+
+        self.assertFalse(
+            CartItem.objects.filter(cart=other_cart, product=self.product).exists()
+        )
+
+    def test_mark_paid_ignores_deleted_product(self):
+        """Should accept lines whose product left the catalog"""
+        make_order_item(self.order, product=None, name="Ancien sac")
+
+        mark_order_paid(self.order)
+
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, OrderStatus.PAID)
+
+
+class MarkOrderExpiredTest(TestCase):
+    """Tests for mark_order_expired service"""
+
+    def test_mark_expired_only_from_pending(self):
+        """Should expire a pending order and leave a paid one alone"""
+        pending = make_order()
+        paid = make_order(status=OrderStatus.PAID)
+
+        mark_order_expired(pending)
+        mark_order_expired(paid)
+
+        pending.refresh_from_db()
+        paid.refresh_from_db()
+        self.assertEqual(pending.status, OrderStatus.EXPIRED)
+        self.assertEqual(paid.status, OrderStatus.PAID)
