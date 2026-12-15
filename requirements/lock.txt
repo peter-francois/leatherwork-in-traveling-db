@@ -16,7 +16,7 @@ djlint==1.39.2
 EditorConfig==0.17.1
 filelock==4.3.0
 identify==2.6.19
-idna==3.11
+idna==3.15
 iniconfig==2.3.0
 jsbeautifier==2.0.1
 json5==0.15.0
