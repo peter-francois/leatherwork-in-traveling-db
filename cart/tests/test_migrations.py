@@ -39,6 +39,11 @@ class CopyPaidCartsToOrdersMigrationTest(TransactionTestCase):
             cgv_expires_at=self.paid_at + timedelta(days=1825),
         )
         CartItem.objects.create(cart=self.paid_cart, product=self.product)
+        # Edited after the sale: a discount above the price must not block the deploy
+        self.over_discounted = Product.objects.create(
+            name="Bracelet", name_fr="Bracelet", price=10.0, discount=15.0
+        )
+        CartItem.objects.create(cart=self.paid_cart, product=self.over_discounted)
         self.open_cart = Cart.objects.create(id=43, session_id="open")
 
         executor = MigrationExecutor(connection)
@@ -72,7 +77,9 @@ class CopyPaidCartsToOrdersMigrationTest(TransactionTestCase):
 
     def test_order_lines_copy_name_and_current_price(self):
         """Should copy each cart item at the product's current price"""
-        item = self.apps.get_model("cart", "OrderItem").objects.get()
+        item = self.apps.get_model("cart", "OrderItem").objects.get(
+            product_id=self.product.id
+        )
 
         self.assertEqual(item.name, "Sac")
         self.assertEqual(item.unit_price_centimes, 7000)
@@ -90,3 +97,11 @@ class CopyPaidCartsToOrdersMigrationTest(TransactionTestCase):
         Order = self.apps.get_model("cart", "Order")
 
         self.assertGreater(Order.objects.create().id, 42)
+
+    def test_line_price_never_negative(self):
+        """Should store 0 when a product's discount now exceeds its price"""
+        item = self.apps.get_model("cart", "OrderItem").objects.get(
+            product_id=self.over_discounted.id
+        )
+
+        self.assertEqual(item.unit_price_centimes, 0)

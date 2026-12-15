@@ -2,6 +2,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.test import TestCase
+from django.utils import translation
 
 from cart.choices import OrderStatus
 from cart.constants import CGV_EXPIRATION_DAYS, ORDER_RETENTION_DAYS
@@ -62,6 +63,15 @@ class CreatePendingOrderTest(TestCase):
         item = order.items.get()
         self.assertEqual(item.name, "Sac")
         self.assertEqual(item.unit_price_centimes, 8000)
+
+    def test_freezes_french_name_whatever_the_customer_language(self):
+        """Should store the French product name even for an English checkout"""
+        make_cart_item(self.cart, make_product(name_fr="Sac", name_en="Bag"))
+
+        with translation.override("en"):
+            order = self._create()
+
+        self.assertEqual(order.items.get().name, "Sac")
 
     def test_amounts_match_pricing(self):
         """Should store the same amounts as the pricing service computes"""

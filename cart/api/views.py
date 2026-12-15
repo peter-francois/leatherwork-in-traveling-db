@@ -29,7 +29,6 @@ from cart.services.order_services import (
 from cart.services.pricing_services import (
     AmountMismatchError,
     AmountNegatifError,
-    calculate_total_centimes,
     convert_euros_to_centimes,
 )
 from cart.services.stripe_services import StripeSessionError
@@ -232,22 +231,19 @@ def checkout(request):
         document_type=DocumentType.TERMS
     ).latest("created_at")
 
-    total_articles_euros = float(Cart.get_total(cart))
-    total_articles_centimes = convert_euros_to_centimes(total_articles_euros)
-
     try:
-        total_centimes = calculate_total_centimes(
-            total_articles_centimes, is_optional_insurance, is_home_delivery
+        order = create_pending_order(
+            cart, accepted_terms, is_optional_insurance, is_home_delivery
         )
-        verify_total(total_centimes, convert_euros_to_centimes(front_total_euros))
     except AmountNegatifError:
         return JsonResponse({"error": "Montant total négatif"}, status=400)
+
+    try:
+        verify_total(order.total_centimes, convert_euros_to_centimes(front_total_euros))
     except AmountMismatchError:
+        order.delete()
         return JsonResponse({"error": "Montant incohérent"}, status=400)
 
-    order = create_pending_order(
-        cart, accepted_terms, is_optional_insurance, is_home_delivery
-    )
     try:
         url, stripe_session_id = create_stripe_session(order, success_url, cancel_url)
     except StripeSessionError:

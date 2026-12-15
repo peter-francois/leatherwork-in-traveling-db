@@ -40,7 +40,9 @@ def copy_paid_carts_to_orders(apps, schema_editor):
                 order=order,
                 product=product,
                 name=product.name_fr or product.name,
-                unit_price_centimes=round((product.price - product.discount) * 100),
+                unit_price_centimes=max(
+                    0, round((product.price - product.discount) * 100)
+                ),
                 image_url=_first_image_url(product),
                 quantity=item.quantity,
             )

@@ -14,6 +14,7 @@ from cart.models import Cart, CartItem, Order, OrderItem
 from cart.services.email_services import send_email_to_owner
 from cart.services.pricing_services import (
     calculate_insurance_cost_centimes,
+    calculate_total_centimes,
     convert_euros_to_centimes,
 )
 from catalog.models import Product
@@ -22,10 +23,13 @@ from catalog.models import Product
 def create_pending_order(
     cart, accepted_terms, is_optional_insurance: bool, is_home_delivery: bool
 ) -> Order:
-    cart_items = cart.cartitem_set.select_related("product")
-    total_articles_centimes = sum(
-        convert_euros_to_centimes(item.product.final_price) * item.quantity
-        for item in cart_items
+    cart_items = list(cart.cartitem_set.select_related("product"))
+    # Same rounding as the front end (sum, then round), so the verified total is the charged one
+    total_articles_centimes = convert_euros_to_centimes(
+        sum(item.product.final_price * item.quantity for item in cart_items)
+    )
+    total_centimes = calculate_total_centimes(
+        total_articles_centimes, is_optional_insurance, is_home_delivery
     )
     insurance_centimes = calculate_insurance_cost_centimes(
         total_articles_centimes, is_optional_insurance
@@ -42,9 +46,7 @@ def create_pending_order(
             total_articles_centimes=total_articles_centimes,
             insurance_centimes=insurance_centimes,
             shipping_centimes=shipping_centimes,
-            total_centimes=total_articles_centimes
-            + insurance_centimes
-            + shipping_centimes,
+            total_centimes=total_centimes,
             cgv_accepted=accepted_terms,
             cgv_accepted_at=accepted_at,
             cgv_expires_at=accepted_at + timedelta(days=CGV_EXPIRATION_DAYS),
@@ -53,7 +55,8 @@ def create_pending_order(
             OrderItem(
                 order=order,
                 product=item.product,
-                name=item.product.name,
+                # The owner reads French, whatever the customer's language
+                name=item.product.name_fr or item.product.name,
                 unit_price_centimes=convert_euros_to_centimes(item.product.final_price),
                 image_url=(item.product.image_urls or [""])[0],
                 quantity=item.quantity,

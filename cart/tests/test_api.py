@@ -8,6 +8,7 @@ from django.urls import reverse
 
 from cart.choices import OrderStatus
 from cart.models import Cart, CartItem, Order
+from cart.services.order_services import create_pending_order
 from cart.tests.helpers import (
     make_cart_item,
     make_order,
@@ -408,6 +409,29 @@ class CheckoutTest(TestCase):
             self.assertLessEqual(len(value), 500, f"metadata[{key!r}] too long")
 
     @patch("cart.services.stripe_services.stripe.checkout.Session.create")
+    def test_charges_exactly_the_verified_total(self, mock_create):
+        """Should charge the total that was checked against the front end"""
+        mock_create.return_value = Mock(url="https://stripe.com/pay", id="cs_test_1")
+        self.cart.cartitem_set.all().delete()
+        # Sub-cent prices: summing then rounding gives 20.01 €, rounding each gives 20.00 €
+        make_cart_item(self.cart, make_product(price=10.004))
+        make_cart_item(self.cart, make_product(price=10.004))
+
+        self._checkout(front_total="25.01")
+
+        line_item = mock_create.call_args.kwargs["line_items"][0]
+        self.assertEqual(line_item["price_data"]["unit_amount"], 2501)
+
+    def test_does_not_create_order_for_empty_cart(self):
+        """Should answer 400 and create no order when the cart is empty"""
+        self.cart.cartitem_set.all().delete()
+
+        response = self._checkout(front_total="5.00")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Order.objects.count(), 0)
+
+    @patch("cart.services.stripe_services.stripe.checkout.Session.create")
     def test_deletes_pending_order_when_stripe_fails(self, mock_create):
         """Should leave no pending order when Stripe refuses the session"""
         mock_create.side_effect = stripe.StripeError("Stripe failure")
@@ -522,15 +546,25 @@ class StripeWebhookTest(TestCase):
 
     @patch("cart.services.email_services.send_mail")
     def test_two_paid_sessions_give_two_orders(self, mock_send):
-        """Should keep both orders when two sessions are paid"""
-        second = make_order()
-        make_order_item(second, name="Sac")
+        """Should keep two visible orders when the same cart is paid twice"""
+        session = self.client.session
+        session.save()
+        cart = Cart.objects.create(session_id=session.session_key)
+        product = make_product(name="Sac")
+        make_cart_item(cart, product)
+        terms = make_terms_document()
+        first = create_pending_order(cart, terms, False, False)
+        second = create_pending_order(cart, terms, False, False)
 
-        self._pay(self.order)
+        self._pay(first)
         self._pay(second)
 
         self.assertEqual(Order.objects.filter(status=OrderStatus.PAID).count(), 2)
         self.assertEqual(mock_send.call_count, 2)
+        self.assertEqual(second.items.get().name, "Sac")
+        product.refresh_from_db()
+        self.assertFalse(product.available)
+        self.assertFalse(Cart.objects.filter(id=cart.id).exists())
 
     @patch("cart.services.email_services.send_mail")
     def test_same_event_twice_sends_one_email(self, mock_send):
