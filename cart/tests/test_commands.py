@@ -39,14 +39,14 @@ class ReleaseExpiringCartsCommandTest(TestCase):
     def test_unpaid_cart_deleted(self):
         """Should delete unpaid carts linked to expiring sessions."""
         session = make_session(expire_delta=timedelta(minutes=30))
-        make_cart(session, paid=False)
+        make_cart(session)
         call_management_command(self.command)
         self.assertEqual(Cart.objects.count(), 0)
 
     def test_product_pending_in_cart_released(self):
         """Should set pending_in_cart=False for products in expiring carts."""
         session = make_session(expire_delta=timedelta(minutes=30))
-        cart = make_cart(session, paid=False)
+        cart = make_cart(session)
         product = make_product(pending_in_cart=True)
         CartItem.objects.create(cart=cart, product=product, quantity=1)
 
@@ -58,7 +58,7 @@ class ReleaseExpiringCartsCommandTest(TestCase):
     def test_product_not_pending_unchanged(self):
         """Should not modify products that are not pending in cart."""
         session = make_session(expire_delta=timedelta(minutes=30))
-        cart = make_cart(session, paid=False)
+        cart = make_cart(session)
         product = make_product(pending_in_cart=False)
         CartItem.objects.create(cart=cart, product=product, quantity=1)
 
@@ -70,7 +70,7 @@ class ReleaseExpiringCartsCommandTest(TestCase):
     def test_session_deleted_after_command(self):
         """Should delete expiring sessions after processing."""
         session = make_session(expire_delta=timedelta(minutes=30))
-        make_cart(session, paid=False)
+        make_cart(session)
         call_management_command(self.command)
         self.assertFalse(
             Session.objects.filter(session_key=session.session_key).exists()
@@ -79,7 +79,7 @@ class ReleaseExpiringCartsCommandTest(TestCase):
     def test_output_reports_correct_counts(self):
         """Should report correct number of products liberated and carts deleted."""
         session = make_session(expire_delta=timedelta(minutes=30))
-        cart = make_cart(session, paid=False)
+        cart = make_cart(session)
         product1 = make_product(pending_in_cart=True)
         product2 = make_product(pending_in_cart=True)
         CartItem.objects.create(cart=cart, product=product1, quantity=1)

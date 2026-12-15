@@ -25,10 +25,10 @@ class GetOrCreateActiveCartTest(TestCase):
         self.assertEqual(Cart.objects.count(), 0)
         cart = get_or_create_active_cart(request)
         self.assertEqual(Cart.objects.count(), 1)
-        self.assertFalse(cart.paid)
+        self.assertEqual(cart.session_id, request.session.session_key)
 
     def test_returns_existing_cart(self):
-        """Should return existing unpaid cart"""
+        """Should return the existing cart"""
         session = self.client.session
         session.save()
         existing_cart = Cart.objects.create(session_id=session.session_key)

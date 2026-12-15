@@ -44,13 +44,9 @@ def make_session(expire_delta) -> Session:
     )
 
 
-def make_cart(session, paid=False, **kwargs) -> Cart:
+def make_cart(session, **kwargs) -> Cart:
     """Create a Cart linked to a session."""
-    return Cart.objects.create(
-        session_id=session.session_key,
-        paid=paid,
-        **kwargs,
-    )
+    return Cart.objects.create(session_id=session.session_key, **kwargs)
 
 
 def make_cart_item(cart, product, quantity=1) -> CartItem:
