@@ -9,7 +9,7 @@ from core.services import get_session_expiration
 from legal.choices import DocumentType
 from legal.models import LegalDocument
 
-from .models import Cart, CartItem
+from .models import Cart, CartItem, Order
 
 logger = logging.getLogger(__name__)
 
@@ -57,8 +57,8 @@ def success_view(request):
         return redirect("/")
 
     try:
-        session, cart_uuid = get_stripe_session(session_id)
-        cart = get_object_or_404(Cart, uuid=cart_uuid)
+        session, order_uuid = get_stripe_session(session_id)
+        order = get_object_or_404(Order, uuid=order_uuid)
         total_verified_euros = convert_centimes_to_euros(session.amount_total)
 
         context = {
@@ -68,9 +68,9 @@ def success_view(request):
                     "url": None,
                 }
             ],
-            "order_id": cart.id,
+            "order_id": order.id,
             "total_amount": total_verified_euros,
-            "payment_date": cart.paid_at if cart.paid_at else "Non disponible",
+            "payment_date": order.paid_at or "Non disponible",
         }
 
         return render(

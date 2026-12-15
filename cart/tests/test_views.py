@@ -5,7 +5,9 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from cart.choices import OrderStatus
 from cart.models import Cart, CartItem
+from cart.tests.helpers import make_order
 from catalog.models import Product
 from legal.choices import DocumentType
 from legal.models import LegalDocument
@@ -88,38 +90,37 @@ class SuccessViewTest(TestCase):
             response = self.client.get(reverse("cart:success"), {"session_id": "fake"})
             self.assertRedirects(response, "/", fetch_redirect_response=False)
 
+    def _get_success(self, order):
+        mock_session = MagicMock()
+        mock_session.amount_total = 10000
+        with patch(
+            "cart.views.get_stripe_session", return_value=(mock_session, order.uuid)
+        ):
+            return self.client.get(reverse("cart:success"), {"session_id": "valid_id"})
+
     def test_returns_200_on_valid_session(self):
         """Should return 200 with valid Stripe session"""
-        cart = Cart.objects.create(
-            session_id="test_session",
-            paid=True,
-        )
-        mock_session = MagicMock()
-        mock_session.amount_total = 10000
+        response = self._get_success(make_order(status=OrderStatus.PAID))
 
-        with patch(
-            "cart.views.get_stripe_session", return_value=(mock_session, cart.uuid)
-        ):
-            response = self.client.get(
-                reverse("cart:success"), {"session_id": "valid_id"}
-            )
-            self.assertEqual(response.status_code, 200)
-            self.assertTemplateUsed(response, "cart/success.html")
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "cart/success.html")
 
     def test_context_contains_order_data(self):
-        """Should pass order data to template"""
-        cart = Cart.objects.create(session_id="test_session", paid=True)
-        mock_session = MagicMock()
-        mock_session.amount_total = 10000
+        """Should pass the order number, amount and payment date to the template"""
+        paid_at = timezone.now()
+        order = make_order(status=OrderStatus.PAID, paid_at=paid_at)
 
-        with patch(
-            "cart.views.get_stripe_session", return_value=(mock_session, cart.uuid)
-        ):
-            response = self.client.get(
-                reverse("cart:success"), {"session_id": "valid_id"}
-            )
-            self.assertEqual(response.context["order_id"], cart.id)
-            self.assertEqual(response.context["total_amount"], 100.0)
+        response = self._get_success(order)
+
+        self.assertEqual(response.context["order_id"], order.id)
+        self.assertEqual(response.context["total_amount"], 100.0)
+        self.assertEqual(response.context["payment_date"], paid_at)
+
+    def test_shows_not_available_before_webhook(self):
+        """Should show no payment date while the webhook has not run yet"""
+        response = self._get_success(make_order())
+
+        self.assertEqual(response.context["payment_date"], "Non disponible")
 
 
 class CancelViewTest(TestCase):

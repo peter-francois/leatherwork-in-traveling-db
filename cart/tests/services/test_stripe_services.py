@@ -84,14 +84,14 @@ class GetStripeSessionTest(TestCase):
     """Tests for get_stripe_session"""
 
     @patch("cart.services.stripe_services.stripe.checkout.Session.retrieve")
-    def test_returns_session_and_cart_uuid_when_valid(self, mock_retrieve):
-        """Should return session and parsed cart UUID"""
+    def test_returns_session_and_order_uuid_when_valid(self, mock_retrieve):
+        """Should return session and parsed order UUID"""
 
-        cart_uuid = uuid.uuid4()
+        order_uuid = uuid.uuid4()
 
         session = Mock()
         session.payment_status = "paid"
-        session.metadata = {"cart_uuid": str(cart_uuid)}
+        session.metadata = {"order_uuid": str(order_uuid)}
         session.amount_total = 1000
 
         mock_retrieve.return_value = session
@@ -99,7 +99,7 @@ class GetStripeSessionTest(TestCase):
         result_session, result_uuid = get_stripe_session("session_id")
 
         self.assertEqual(result_session, session)
-        self.assertEqual(result_uuid, cart_uuid)
+        self.assertEqual(result_uuid, order_uuid)
 
     @patch("cart.services.stripe_services.stripe.checkout.Session.retrieve")
     def test_raises_StripePaymentNotCompletedError_when_payment_not_completed(
@@ -109,7 +109,7 @@ class GetStripeSessionTest(TestCase):
 
         session = Mock()
         session.payment_status = "unpaid"
-        session.metadata = {"cart_uuid": str(uuid.uuid4())}
+        session.metadata = {"order_uuid": str(uuid.uuid4())}
         session.amount_total = 1000
 
         mock_retrieve.return_value = session
@@ -132,12 +132,12 @@ class GetStripeSessionTest(TestCase):
             get_stripe_session("session_id")
 
     @patch("cart.services.stripe_services.stripe.checkout.Session.retrieve")
-    def test_raises_StripeMetadataError_when_cart_uuid_is_invalid(self, mock_retrieve):
-        """Should raise StripeMetadataError when cart UUID is invalid"""
+    def test_raises_StripeMetadataError_when_order_uuid_is_invalid(self, mock_retrieve):
+        """Should raise StripeMetadataError when order UUID is invalid"""
 
         session = Mock()
         session.payment_status = "paid"
-        session.metadata = {"cart_uuid": "invalid-uuid"}
+        session.metadata = {"order_uuid": "invalid-uuid"}
         session.amount_total = 1000
 
         mock_retrieve.return_value = session
@@ -151,7 +151,7 @@ class GetStripeSessionTest(TestCase):
 
         session = Mock()
         session.payment_status = "paid"
-        session.metadata = {"cart_uuid": str(uuid.uuid4())}
+        session.metadata = {"order_uuid": str(uuid.uuid4())}
         session.amount_total = None
 
         mock_retrieve.return_value = session

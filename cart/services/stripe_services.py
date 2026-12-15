@@ -106,18 +106,18 @@ def get_stripe_session(session_id: str):
         raise StripePaymentNotCompletedError("Payment not completed")
 
     metadata = getattr(session, "metadata", {})
-    if not isinstance(metadata, dict) or "cart_uuid" not in metadata:
-        raise StripeMetadataError("Invalid metadata or missing cart_uuid")
+    if not isinstance(metadata, dict) or "order_uuid" not in metadata:
+        raise StripeMetadataError("Invalid metadata or missing order_uuid")
 
     try:
-        cart_uuid = uuid.UUID(metadata["cart_uuid"])
+        order_uuid = uuid.UUID(metadata["order_uuid"])
     except ValueError:
-        raise StripeMetadataError("Invalid cart UUID")
+        raise StripeMetadataError("Invalid order UUID")
 
     if session.amount_total is None:
         raise StripeAmountError("Total verified is missing")
 
-    return session, cart_uuid
+    return session, order_uuid
 
 
 def extract_customer_data(session) -> dict:
