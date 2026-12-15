@@ -29,3 +29,6 @@ CGV_EXPIRATION_DAYS = 5 * 365  # 5 years
 
 # Cart expiration
 CART_EXPIRATION_DAYS = 10 * 365  # 10 years
+
+# Order retention
+ORDER_RETENTION_DAYS = 10 * 365  # 10 years
