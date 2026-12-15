@@ -322,7 +322,6 @@ class CheckoutTest(TestCase):
             reverse("cart_api:checkout"),
             {
                 "front_total": "105.00",
-                "cart_uuid": str(self.cart.uuid),
                 "insurance": "0",
                 "shipping": "0",
                 "acceptCGV": "0",
@@ -336,7 +335,6 @@ class CheckoutTest(TestCase):
             reverse("cart_api:checkout"),
             {
                 "front_total": "999.00",  # wrong amount
-                "cart_uuid": str(self.cart.uuid),
                 "insurance": "0",
                 "shipping": "0",
                 "acceptCGV": "1",
@@ -355,7 +353,6 @@ class CheckoutTest(TestCase):
                     reverse("cart_api:checkout"),
                     {
                         "front_total": "105.00",
-                        "cart_uuid": str(self.cart.uuid),
                         "insurance": "0",
                         "shipping": "0",
                         "acceptCGV": "1",
