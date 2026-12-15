@@ -109,7 +109,7 @@ def empty_cart(request):
             },
         )
 
-    cart = Cart.objects.filter(session_id=session_id, paid=False).first()
+    cart = Cart.objects.filter(session_id=session_id).first()
     if not cart:
         return render(
             request,
@@ -163,7 +163,7 @@ def remove_from_cart(request, product_id):
             },
         )
 
-    cart = Cart.objects.filter(session_id=session_id, paid=False).first()
+    cart = Cart.objects.filter(session_id=session_id).first()
     if not cart:
         return render(
             request,
@@ -218,7 +218,7 @@ def checkout(request):
     success_url = request.build_absolute_uri(reverse("cart:success"))
     cancel_url = request.build_absolute_uri(reverse("cart:cancel"))
 
-    cart = Cart.objects.filter(session_id=session_id, paid=False).first()
+    cart = Cart.objects.filter(session_id=session_id).first()
     if not cart:
         return JsonResponse({"error": "Panier invalide ou expiré."}, status=400)
 

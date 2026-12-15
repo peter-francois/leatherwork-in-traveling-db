@@ -284,17 +284,6 @@ class CartCountTest(TestCase):
         response = self.client.get(reverse("cart:cart_count"))
         self.assertEqual(int(response.content), 2)
 
-    def test_returns_zero_for_paid_cart(self):
-        """Should return 0 for paid cart"""
-        session = self.client.session
-        session.save()
-        product = make_product()
-        cart = Cart.objects.create(session_id=session.session_key, paid=True)
-        CartItem.objects.create(cart=cart, product=product, quantity=1)
-
-        response = self.client.get(reverse("cart:cart_count"))
-        self.assertEqual(int(response.content), 0)
-
 
 class CheckoutTest(TestCase):
     """Tests for checkout API view"""

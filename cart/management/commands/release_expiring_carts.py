@@ -25,7 +25,6 @@ class Command(BaseCommand):
         )
         expired_carts = Cart.objects.filter(
             session_id__in=expired_session_keys,
-            paid=False,
         ).prefetch_related("cartitem_set__product")
 
         if not expired_carts.exists():

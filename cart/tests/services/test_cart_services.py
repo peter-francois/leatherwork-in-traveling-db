@@ -38,17 +38,6 @@ class GetOrCreateActiveCartTest(TestCase):
         cart = get_or_create_active_cart(request)
         self.assertEqual(cart.id, existing_cart.id)
 
-    def test_creates_new_cart_when_existing_is_paid(self):
-        """Should create a new cart when existing cart is paid"""
-        session = self.client.session
-        session.save()
-        Cart.objects.create(session_id=session.session_key, paid=True)
-
-        request = self.factory.get("/")
-        request.session = session
-        cart = get_or_create_active_cart(request)
-        self.assertFalse(cart.paid)
-
 
 class AddProductToCartTest(TestCase):
     """Tests for add_product_to_cart service"""

@@ -12,11 +12,6 @@ def get_or_create_active_cart(request) -> Cart:
         session_id=session_id, defaults={"uuid": uuid.uuid4()}
     )
 
-    if cart.paid:
-        request.session.create()
-        session_id = request.session.session_key
-        cart = Cart.objects.create(session_id=session_id, uuid=uuid.uuid4())
-
     return cart
 
 
